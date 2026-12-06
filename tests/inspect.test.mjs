@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import vm from "node:vm";
+
+const source = readFileSync(new URL("../lib/inspect.ts", import.meta.url), "utf8");
+const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+function harness(fetchImpl) {
+  const module = { exports: {} };
+  const context = { module, exports: module.exports, URL, AbortController, setTimeout, clearTimeout, Date, fetch: fetchImpl };
+  vm.runInNewContext(js, context);
+  return module.exports.inspectManifest;
+}
+const response = body => ({ ok: true, status: 200, headers: new Headers(), text: async () => JSON.stringify(body) });
+test("rejects insecure public URLs without fetching", async () => {
+  const inspect = harness(() => { throw new Error("should not fetch"); });
+  const result = await inspect("http://example.org/");
+  assert.equal(result.checks[0].status, "fail");
+});
+test("reports a valid manifest and linked front agent", async () => {
+  const requests = [];
+  const inspect = harness(async url => {
+    requests.push(url);
+    return response(requests.length === 1 ?
+      { networks: [{ name: "test", front_man: "entry", hocon: "./test.network.json" }] } :
+      { tools: [{ name: "entry", function: { description: "Test" }, instructions: "Test" }] });
+  });
+  const result = await inspect("https://example.org/");
+  assert.equal(result.networks[0], "test");
+  assert.equal(result.checks.find(c => c.id === "network-0-front").status, "pass");
+  assert.equal(result.checks.find(c => c.id === "network-0-runtime").status, "inconclusive");
+  assert.equal(requests[0], "https://example.org/agent-manifest.json");
+  assert.equal(requests[1], "https://example.org/test.network.json");
+});
+test("detects missing front agent", async () => {
+  let count = 0;
+  const inspect = harness(async () => response(++count === 1 ?
+    { networks: [{ name: "test", front_man: "missing", hocon: "test.network.json" }] } :
+    { tools: [{ name: "entry" }] }));
+  const result = await inspect("https://example.org/agent-manifest.json");
+  assert.equal(result.checks.find(c => c.id === "network-0-front").status, "fail");
+});
+test("does not mistake network failures for invalid manifests", async () => {
+  const inspect = harness(async () => { throw new TypeError("Failed to fetch"); });
+  const result = await inspect("https://example.org/");
+  assert.equal(result.checks.find(c => c.id === "fetch").status, "inconclusive");
+});
