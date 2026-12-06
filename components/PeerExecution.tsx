@@ -51,7 +51,8 @@ export default function PeerExecution() {
         return;
       }
       add("pass", "User consent", "Explicit one-time approval for " + target.href);
-      const { Engine } = await import("../public/runtime/index.js");
+      const runtimeModule = "/peer-execution.js";
+      const { Engine } = await import(/* webpackIgnore: true */ runtimeModule);
       const engine = new Engine({
         originUrl: new URL("/", location.href).href,
         sandboxWorkerUrl: new URL("/runtime/sandbox-worker.js", location.href).href,
