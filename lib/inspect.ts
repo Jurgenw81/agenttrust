@@ -40,10 +40,8 @@ export async function inspectManifest(input: string): Promise<Report> {
   try {
     const supplied = safeUrl(input);
     // A site root or directory resolves to its published manifest.
-    url = supplied.pathname.endsWith(".json") ? supplied : new URL(
-      supplied.pathname.endsWith("/") ? "agent-manifest.json" : supplied.pathname.split("/").pop()?.includes(".") ? "agent-manifest.json" : supplied.pathname.split("/").pop() === "agent-manifest.json" ? "" : "agent-manifest.json",
-      supplied.pathname.endsWith("/") ? supplied : new URL(supplied.pathname + "/", supplied)
-    );
+    url = supplied.pathname.endsWith(".json") ? supplied :
+      new URL("agent-manifest.json", supplied.pathname.endsWith("/") ? supplied : new URL(supplied.pathname + "/", supplied));
     safeUrl(url.toString());
     check(checks, "url", "Manifest URL", true, url.toString());
   } catch (e) {
