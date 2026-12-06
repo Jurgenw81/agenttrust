@@ -66,6 +66,26 @@ export async function inspectManifest(input: string, loadJson: (url: URL) => Pro
     return report(url.toString());
   }
   check(checks, "root", "Manifest object", true, "Top-level object found.");
+  const router = manifest.llm_router;
+  check(checks, "router", "Site inference router metadata",
+    isRecord(router) && (typeof router.base_url === "string" || typeof router.byok_router === "string"),
+    "Expected llm_router with a default base_url or a BYOK router endpoint.");
+  const policy = manifest.peer_policy;
+  check(checks, "peer-policy", "Peer policy declaration",
+    isRecord(policy) && typeof policy.mode === "string",
+    "Expected peer_policy object with a mode string.");
+  if (manifest.allowed_peers !== undefined) {
+    check(checks, "allowed-peers", "Allowed peer origin list",
+      Array.isArray(manifest.allowed_peers) && manifest.allowed_peers.every(p => typeof p === "string"),
+      "allowed_peers, when present, must be an array of strings.");
+  }
+  if (manifest.actions !== undefined) {
+    const actions = manifest.actions;
+    check(checks, "actions", "Site action metadata",
+      isRecord(actions) && (actions.agentTools === undefined ||
+        Array.isArray(actions.agentTools) && actions.agentTools.every(x => typeof x === "string")),
+      "Optional actions.agentTools must be an array of action names.");
+  }
   const entries = manifest.networks;
   if (!Array.isArray(entries) || entries.length === 0) {
     check(checks, "networks", "Published networks", false, "Expected a non-empty networks array.");
@@ -113,6 +133,14 @@ export async function inspectManifest(input: string, loadJson: (url: URL) => Pro
       check(checks, prefix + "-graph", "Network graph structure", false, "Expected a JSON object with tools array.");
       continue;
     }
+    const llm = definition.llm_config;
+    check(checks, prefix + "-model", "Network model configuration",
+      isRecord(llm) && typeof llm.model_name === "string" && llm.model_name.length > 0,
+      "Expected llm_config.model_name to identify the network model.");
+    check(checks, prefix + "-agents", "Agent tool entries",
+      definition.tools.every(agent => isRecord(agent) && typeof agent.name === "string" &&
+        isRecord(agent.function) && typeof agent.function.description === "string"),
+      "Expected each agent entry to have a name and function.description.");
     const agents = definition.tools.filter(isRecord);
     const agentNames = agents.map(agent => agent.name).filter((value): value is string => typeof value === "string");
     check(checks, prefix + "-front", "Front agent reference", agentNames.includes(front as string),
