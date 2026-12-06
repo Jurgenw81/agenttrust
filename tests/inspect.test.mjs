@@ -46,3 +46,23 @@ test("does not mistake network failures for invalid manifests", async () => {
   const result = await inspect("https://example.org/");
   assert.equal(result.checks.find(c => c.id === "fetch").status, "inconclusive");
 });
+
+test("classifies missing manifest as FAIL, not a network error", async () => {
+  const inspect = harness(async () => ({ ok: false, status: 404, headers: new Headers() }));
+  const result = await inspect("https://example.org/");
+  assert.equal(result.checks.find(c => c.id === "fetch").status, "fail");
+  assert.match(result.checks.find(c => c.id === "fetch").evidence, /404/);
+});
+test("classifies missing declared network definition as FAIL", async () => {
+  let n = 0;
+  const inspect = harness(async () => ++n === 1
+    ? response({ networks: [{ name: "test", front_man: "entry", hocon: "missing.network.json" }] })
+    : ({ ok: false, status: 410, headers: new Headers() }));
+  const result = await inspect("https://example.org/");
+  assert.equal(result.checks.find(c => c.id === "network-0-definition-fetch").status, "fail");
+});
+test("preserves inconclusive for HTTP 503", async () => {
+  const inspect = harness(async () => ({ ok: false, status: 503, headers: new Headers() }));
+  const result = await inspect("https://example.org/");
+  assert.equal(result.checks.find(c => c.id === "fetch").status, "inconclusive");
+});
