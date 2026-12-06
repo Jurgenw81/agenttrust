@@ -1,0 +1,38 @@
+{
+  "brand": "AgentTrust",
+  "networks": [
+    {
+      "name": "agenttrust",
+      "front_man": "agenttrust_assistant",
+      "hocon": "./agenttrust.network.json",
+      "description": "Guide visitors through agentic web compatibility inspection and explain evidence-based results.",
+      "tags": [
+        "interoperability",
+        "verification"
+      ],
+      "sample_queries": [
+        "What does a failed front-agent check mean?",
+        "How do I inspect an agentic website?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "No peer network calls enabled until consent-tested runtime integration."
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": false,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  }
+}
