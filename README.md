@@ -9,6 +9,7 @@ Open-source interoperability testing for the Open Agentic Web.
 - Inspect MVP 0.3 agent-manifest.json, fetch declared network JSON, check front-agent references and duplicate agent names.
 - Report missing manifest or network JSON (HTTP 404/410) as **FAIL** at the checked URL; ambiguous transport errors remain **INCONCLUSIVE**.
 - Export a JSON report.
+- Probe cross-origin browser access to a peer manifest and network graph, including front-agent discovery (no agent execution).
 
 ## Run locally
 Requires Node.js 22+, Git, and internet access on first run. The predev/prebuild scripts copy the official Apache-2.0 browser runtime from the upstream agentic-web repository into the ignored `public/runtime/` directory. The fetched commit is recorded in `public/runtime/UPSTREAM_COMMIT.txt`; use `AGENTIC_WEB_REF` to choose a specific branch or tag.
@@ -27,6 +28,10 @@ The page mounts the reference runtime against the site's own `agent-manifest.jso
 ## Try a reference manifest
 
 Use the official example manifest at https://raw.githubusercontent.com/cognizant-ai-labs/agentic-web/main/examples/marrow_point_pizza_agentified/agent-manifest.json . Server-side inspection avoids browser CORS restrictions, but only public HTTPS hosts are allowed.
+
+## Cross-site browser probe
+
+The **Cross-site interoperability probe** tests whether a different origin exposes a CORS-readable manifest and network definition. It intentionally runs in the browser, without the server-side proxy, to detect browser interoperability failures. It does not send an API key, execute a peer agent, or verify consent. Browser CORS and network errors can be indistinguishable and are reported as inconclusive.
 
 ## Roadmap
 1. Implement validation against the official Open Agentic Web schema.
