@@ -66,3 +66,22 @@ test("preserves inconclusive for HTTP 503", async () => {
   const result = await inspect("https://example.org/");
   assert.equal(result.checks.find(c => c.id === "fetch").status, "inconclusive");
 });
+
+test("flags missing site router and peer policy metadata", async () => {
+  const inspect = harness(async () => response({ networks: [{ name: "test", front_man: "entry", hocon: "test.network.json" }] }));
+  const result = await inspect("https://example.org/");
+  assert.equal(result.checks.find(c => c.id === "router").status, "fail");
+  assert.equal(result.checks.find(c => c.id === "peer-policy").status, "fail");
+});
+test("validates network model and agent description", async () => {
+  let n = 0;
+  const inspect = harness(async () => response(++n === 1
+    ? { llm_router: { byok_router: "https://api.example.org" }, peer_policy: { mode: "closed" },
+        networks: [{ name: "test", front_man: "entry", hocon: "test.network.json" }] }
+    : { llm_config: { model_name: "test-model" }, tools: [{ name: "entry", function: { description: "Test" } }] }));
+  const result = await inspect("https://example.org/");
+  assert.equal(result.checks.find(c => c.id === "router").status, "pass");
+  assert.equal(result.checks.find(c => c.id === "peer-policy").status, "pass");
+  assert.equal(result.checks.find(c => c.id === "network-0-model").status, "pass");
+  assert.equal(result.checks.find(c => c.id === "network-0-agents").status, "pass");
+});
