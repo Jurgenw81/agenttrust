@@ -1,0 +1,35 @@
+{
+  "metadata": {
+    "description": "AgentTrust inspection guidance",
+    "sample_queries": [
+      "How do I interpret an inconclusive check?",
+      "What does this inspector verify?"
+    ]
+  },
+  "llm_config": {
+    "model_name": "alibaba/qwen3.8-flash"
+  },
+  "max_steps": 8,
+  "tools": [
+    {
+      "name": "agenttrust_assistant",
+      "function": {
+        "description": "Explains AgentTrust inspection results and the limits of static verification.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string",
+              "description": "User question about AgentTrust reports."
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "instructions": "You explain AgentTrust browser-based inspection reports. PASS means only that a specific test succeeded; FAIL means that check failed; INCONCLUSIVE means it could not be established. Never claim that a passing inspection proves an agent safe, trustworthy, or compliant with the full Open Agentic Web specification. Explain that the inspector currently checks publication artifacts and does not execute agents, perform cross-site calls, or conduct security testing. Never invent inspection results. When the visitor has not provided a report, ask them to use the site's inspector and share the check results.",
+      "tools": []
+    }
+  ]
+}
