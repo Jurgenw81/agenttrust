@@ -29,7 +29,7 @@ async function getJson(url: URL): Promise<unknown> {
     return JSON.parse(body) as unknown;
   } finally { clearTimeout(timeout); }
 }
-export async function inspectManifest(input: string): Promise<Report> {
+export async function inspectManifest(input: string, loadJson: (url: URL) => Promise<unknown> = getJson): Promise<Report> {
   const checks: Check[] = [];
   const networks: string[] = [];
   const report = (target: string): Report => ({
@@ -50,7 +50,7 @@ export async function inspectManifest(input: string): Promise<Report> {
   }
   let manifest: unknown;
   try {
-    manifest = await getJson(url);
+    manifest = await loadJson(url);
     check(checks, "fetch", "Manifest fetch and JSON", true, "Fetched and parsed public JSON in the browser.");
   } catch (e) {
     note(checks, "fetch", "Manifest fetch and JSON", String(e) + ". Network and CORS errors may be indistinguishable.");
@@ -96,7 +96,7 @@ export async function inspectManifest(input: string): Promise<Report> {
     }
     let definition: unknown;
     try {
-      definition = await getJson(definitionUrl);
+      definition = await loadJson(definitionUrl);
       check(checks, prefix + "-definition-fetch", "Network definition fetch", true, definitionUrl.toString());
     } catch (e) {
       note(checks, prefix + "-definition-fetch", "Network definition fetch", String(e));
