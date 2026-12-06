@@ -1,6 +1,7 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { inspectManifest, type Report } from "../lib/inspect";
+import AgentAssistant from "../components/AgentAssistant";
 export default function Home() {
   const [url, setUrl] = useState("");
   const [result, setResult] = useState<Report | null>(null);
@@ -31,5 +32,6 @@ export default function Home() {
       <ul>{result.checks.map(c => <li key={c.id}><strong className={c.status}>{c.status.toUpperCase()}</strong> — {c.label}<br/><small>{c.evidence}</small></li>)}</ul>
       <p>{result.disclaimer}</p><button onClick={download}>Download JSON</button>
     </section>}
+    <AgentAssistant />
   </main>;
 }
