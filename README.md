@@ -33,6 +33,10 @@ Use the official example manifest at https://raw.githubusercontent.com/cognizant
 
 The **Cross-site interoperability probe** tests whether a different origin exposes a CORS-readable manifest and network definition. It intentionally runs in the browser, without the server-side proxy, to detect browser interoperability failures. It does not send an API key, execute a peer agent, or verify consent. Browser CORS and network errors can be indistinguishable and are reported as inconclusive.
 
+## Experimental remote execution
+
+The **Remote agent execution** panel discovers a published peer, asks for explicit one-time consent, then uses the official browser runtime to compile and invoke the selected peer front agent. The top-level AgentTrust inference router (or visitor-provided router/key) is used; the peer cannot choose a destination for the visitor's key. No credentials are sent to manifest discovery requests. A denial stops before execution. Nested peer consent is denied in this test harness. Provider usage may incur charges. This is an experimental execution check, not an isolation audit or certification; results depend on browser CORS, provider availability, and runtime compatibility.
+
 ## Roadmap
 1. Implement validation against the official Open Agentic Web schema.
 2. Validate reference browser runtime boot and chat in CI and a real browser; pin an audited upstream revision.
