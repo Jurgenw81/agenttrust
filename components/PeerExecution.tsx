@@ -13,12 +13,14 @@ export default function PeerExecution() {
   const [stages, setStages] = useState<Stage[]>([]);
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
+  const [lastRun, setLastRun] = useState<{ peer: string; network: string; at: string } | null>(null);
   const add = (status: Stage["status"], label: string, evidence: string) =>
     setStages(current => [...current, { status, label, evidence }]);
 
   async function run(event: FormEvent) {
     event.preventDefault();
-    setBusy(true); setStages([]); setAnswer("");
+    if (busy) return;
+    setBusy(true); setStages([]); setAnswer(""); setLastRun(null);
     try {
       const url = new URL(site.trim());
       if (url.protocol !== "https:" || url.port || url.username || url.password || url.search || url.hash)
@@ -51,6 +53,7 @@ export default function PeerExecution() {
         return;
       }
       add("pass", "User consent", "Explicit one-time approval for " + target.href);
+      setLastRun({ peer: base.href, network: selected.name, at: new Date().toISOString() });
       const runtimeModule = "/peer-execution.js";
       const { Engine } = await import(/* webpackIgnore: true */ runtimeModule);
       const engine = new Engine({
@@ -66,16 +69,19 @@ export default function PeerExecution() {
       engine.onConsent = async () => "decline"; // No nested peer hops are approved.
       const session = await engine.resolveRemote(target.href, [], undefined, engine.top.manifest);
       add("pass", "Peer runtime compilation", "Official browser runtime loaded and compiled " + selected.name);
+      add("inconclusive", "Peer execution", "Invocation started; awaiting the inference provider.");
       const result = await session.invoke({ user_message: { text: message }, sly_data: {} });
       const output = typeof result === "string" ? result : result?.text;
       if (typeof output !== "string" || !output.trim() || output.startsWith("Error from "))
         throw new Error(output || "Peer returned no readable response.");
       setAnswer(output);
+      setStages(current => current.filter(stage => !(stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started"))));
       add("pass", "Peer agent execution", "Remote front agent returned a response.");
       add("inconclusive", "Credential isolation", "No automated credential-leak or sandbox isolation audit was performed.");
     } catch (error) {
+      setStages(current => current.filter(stage => !(stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started"))));
       add("inconclusive", "Peer execution", String(error));
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setKey(""); }
   }
   return <section className="card">
     <h2>Remote agent execution (experimental)</h2>
@@ -90,6 +96,7 @@ export default function PeerExecution() {
     </form>
     {stages.length > 0 && <ul aria-live="polite">{stages.map((stage, index) =>
       <li key={index}><strong className={stage.status}>{stage.status.toUpperCase()}</strong> — {stage.label}<br /><small>{stage.evidence}</small></li>)}</ul>}
+    {lastRun && <p><small>Last approved attempt: {lastRun.network} at {lastRun.peer} — {lastRun.at}</small></p>}
     {answer && <div><h3>Peer response</h3><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{answer}</pre></div>}
   </section>;
 }
