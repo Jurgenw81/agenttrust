@@ -85,3 +85,44 @@ test("validates network model and agent description", async () => {
   assert.equal(result.checks.find(c => c.id === "network-0-model").status, "pass");
   assert.equal(result.checks.find(c => c.id === "network-0-agents").status, "pass");
 });
+
+test("inspects reference-shaped manifest and resolved network", async () => {
+  const calls = [];
+  const manifest = {
+    brand: { name: "Fixture" },
+    llm_router: { byok_router: "https://router.example.org/v1" },
+    peer_policy: { mode: "closed" },
+    allowed_peers: [],
+    actions: { version: 1, module: "./site-actions.js", agentTools: ["read_state"] },
+    networks: [{ name: "fixture", front_man: "front", hocon: "./fixture.network.json" }]
+  };
+  const graph = {
+    llm_config: { model_name: "test-model" },
+    tools: [{ name: "front", function: { description: "Test front agent", parameters: { type: "object" } }, instructions: "Answer safely." }]
+  };
+  const inspect = harness(async url => {
+    calls.push(url);
+    return response(calls.length === 1 ? manifest : graph);
+  });
+  const result = await inspect("https://agent.example.org/");
+  assert.equal(result.networks.join(","), "fixture");
+  for (const id of ["root", "router", "peer-policy", "allowed-peers", "actions", "networks",
+    "network-0-fields", "network-0-unique", "network-0-definition-fetch",
+    "network-0-model", "network-0-agents", "network-0-front", "network-0-agent-unique"]) {
+    assert.equal(result.checks.find(c => c.id === id)?.status, "pass", id);
+  }
+  assert.equal(result.checks.find(c => c.id === "network-0-runtime")?.status, "inconclusive");
+  assert.equal(result.checks.find(c => c.id === "consent")?.status, "inconclusive");
+});
+test("rejects malformed peer and action declarations", async () => {
+  const inspect = harness(async () => response({
+    llm_router: { byok_router: "https://router.example.org/v1" },
+    peer_policy: { mode: "closed" },
+    allowed_peers: [42],
+    actions: { agentTools: [false] },
+    networks: [{ name: "test", front_man: "entry", hocon: "test.network.json" }]
+  }));
+  const result = await inspect("https://agent.example.org/");
+  assert.equal(result.checks.find(c => c.id === "allowed-peers")?.status, "fail");
+  assert.equal(result.checks.find(c => c.id === "actions")?.status, "fail");
+});
