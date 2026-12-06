@@ -3,6 +3,9 @@
 export type Status = "pass" | "fail" | "inconclusive";
 export type Check = { id: string; label: string; status: Status; evidence: string };
 export type Report = { target: string; checkedAt: string; checks: Check[]; disclaimer: string; networks: string[] };
+export class HttpStatusError extends Error {
+  constructor(public readonly status: number) { super("HTTP " + status); this.name = "HttpStatusError"; }
+}
 type RecordValue = Record<string, unknown>;
 const isRecord = (x: unknown): x is RecordValue => !!x && typeof x === "object" && !Array.isArray(x);
 const check = (checks: Check[], id: string, label: string, ok: boolean, evidence: string) =>
@@ -21,7 +24,7 @@ async function getJson(url: URL): Promise<unknown> {
   const timeout = setTimeout(() => controller.abort(), 10000);
   try {
     const response = await fetch(url.toString(), { signal: controller.signal, credentials: "omit" });
-    if (!response.ok) throw new Error("HTTP " + response.status);
+    if (!response.ok) throw new HttpStatusError(response.status);
     const length = Number(response.headers.get("content-length") || 0);
     if (length > 1024 * 1024) throw new Error("Response exceeds 1 MiB.");
     const body = await response.text();
@@ -51,9 +54,11 @@ export async function inspectManifest(input: string, loadJson: (url: URL) => Pro
   let manifest: unknown;
   try {
     manifest = await loadJson(url);
-    check(checks, "fetch", "Manifest fetch and JSON", true, "Fetched and parsed public JSON in the browser.");
+    check(checks, "fetch", "Manifest fetch and JSON", true, "Fetched and parsed public JSON.");
   } catch (e) {
-    note(checks, "fetch", "Manifest fetch and JSON", String(e) + ". Network and CORS errors may be indistinguishable.");
+    if (e instanceof HttpStatusError && (e.status === 404 || e.status === 410))
+      check(checks, "fetch", "Manifest publication at checked URL", false, "HTTP " + e.status + ": manifest not published at this URL.");
+    else note(checks, "fetch", "Manifest fetch and JSON", String(e) + ". Fetch failure does not establish noncompliance.");
     return report(url.toString());
   }
   if (!isRecord(manifest)) {
@@ -99,7 +104,9 @@ export async function inspectManifest(input: string, loadJson: (url: URL) => Pro
       definition = await loadJson(definitionUrl);
       check(checks, prefix + "-definition-fetch", "Network definition fetch", true, definitionUrl.toString());
     } catch (e) {
-      note(checks, prefix + "-definition-fetch", "Network definition fetch", String(e));
+      if (e instanceof HttpStatusError && (e.status === 404 || e.status === 410))
+        check(checks, prefix + "-definition-fetch", "Network definition publication", false, "HTTP " + e.status + ": declared network definition unavailable.");
+      else note(checks, prefix + "-definition-fetch", "Network definition fetch", String(e));
       continue;
     }
     if (!isRecord(definition) || !Array.isArray(definition.tools)) {
