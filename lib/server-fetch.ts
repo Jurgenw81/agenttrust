@@ -36,7 +36,16 @@ export async function fetchPublicJson(input: URL): Promise<unknown> {
       method: "GET",
       timeout: 8000,
       maxHeaderSize: 16384,
-      lookup: (_host, _opts, cb) => cb(null, pinned, 4),
+      lookup: (_host, opts, callback) => {
+        // Node may invoke lookup(hostname, callback) or lookup(hostname, options, callback).
+        const cb = typeof opts === "function" ? opts : callback;
+        if (typeof cb !== "function") throw new Error("Missing DNS lookup callback.");
+        if (typeof opts !== "function" && opts?.all) {
+          cb(null, [{ address: pinned, family: 4 }]);
+        } else {
+          cb(null, pinned, 4);
+        }
+      },
       headers: { accept: "application/json", "user-agent": "AgentTrust/0.4 (+public-manifest-inspection)" }
     }, res => {
       if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
