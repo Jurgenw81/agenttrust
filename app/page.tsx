@@ -27,7 +27,7 @@ export default function Home() {
     </form>
     <small>Browser fetches require the target server to allow CORS.</small>
     {result && <section className="card" aria-live="polite">
-      <h2>Inspection report</h2><p><code>{result.target}</code></p>
+      <h2>Inspection report</h2><p><code>{result.target}</code></p><p>Discovered networks: {result.networks.length ? result.networks.join(", ") : "none"}</p>
       <ul>{result.checks.map(c => <li key={c.id}><strong className={c.status}>{c.status.toUpperCase()}</strong> — {c.label}<br/><small>{c.evidence}</small></li>)}</ul>
       <p>{result.disclaimer}</p><button onClick={download}>Download JSON</button>
     </section>}
