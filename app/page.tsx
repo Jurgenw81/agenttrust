@@ -13,7 +13,6 @@ async function inspectServer(url: string): Promise<Report> {
   return payload as Report;
 }
 import AgentAssistant from "../components/AgentAssistant";
-import PeerProbe from "../components/PeerProbe";
 import PeerExecution from "../components/PeerExecution";
 export default function Home() {
   useEffect(() => {
@@ -52,7 +51,6 @@ export default function Home() {
       <ul>{result.checks.map(c => <li key={c.id}><strong className={c.status}>{c.status.toUpperCase()}</strong> — {c.label}<br/><small>{c.evidence}</small></li>)}</ul>
       <p>{result.disclaimer}</p><button onClick={download}>Download JSON</button>
     </section>}
-    <PeerProbe />
     <PeerExecution />
     <AgentAssistant />
   </main>;
