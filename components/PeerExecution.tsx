@@ -1,6 +1,7 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { resolvePeerTarget } from "../lib/peer-target";
+import { classifyPeerError, safePeerEvidence } from "../lib/peer-errors";
 
 type Stage = { status: "pass" | "fail" | "inconclusive"; label: string; evidence: string };
 
@@ -13,6 +14,7 @@ export default function PeerExecution() {
   const [stages, setStages] = useState<Stage[]>([]);
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
+  const [testedUrl, setTestedUrl] = useState("");
   const [lastRun, setLastRun] = useState<{ peer: string; network: string; at: string } | null>(null);
   const add = (status: Stage["status"], label: string, evidence: string) =>
     setStages(current => [...current, { status, label, evidence }]);
@@ -20,7 +22,7 @@ export default function PeerExecution() {
   async function run(event?: FormEvent, discoveryOnly = false) {
     event?.preventDefault();
     if (busy) return;
-    setBusy(true); setStages([]); setAnswer(""); setLastRun(null);
+    setBusy(true); setStages([]); setAnswer(""); setLastRun(null); setTestedUrl(site.trim());
     try {
       const entered = new URL(site.trim());
       if (entered.protocol !== "https:" || entered.port || entered.username || entered.password ||
@@ -92,8 +94,20 @@ export default function PeerExecution() {
       add("inconclusive", "Credential isolation", "No automated credential-leak or sandbox isolation audit was performed.");
     } catch (error) {
       setStages(current => current.filter(stage => !(stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started"))));
-      add("inconclusive", "Peer execution", String(error));
+      const classified = classifyPeerError(error);
+      add(classified.status, discoveryOnly ? "Browser discovery" : "Peer execution", safePeerEvidence(error));
     } finally { setBusy(false); setKey(""); }
+  }
+  function exportReport() {
+    const report = { schema: "agenttrust.peer-report.v1", generatedAt: new Date().toISOString(),
+      target: testedUrl, network: lastRun?.network || network || null,
+      checks: stages, response: answer || null,
+      disclaimer: "Experimental evidence only; not a security certification or credential isolation audit." };
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+    const href = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = href; anchor.download = "agenttrust-peer-report.json"; anchor.click();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
   }
   return <section className="card">
     <h2>Remote agent execution (experimental)</h2>
@@ -128,6 +142,7 @@ export default function PeerExecution() {
     </form>
     {stages.length > 0 && <ul aria-live="polite">{stages.map((stage, index) =>
       <li key={index}><strong className={stage.status}>{stage.status.toUpperCase()}</strong> — {stage.label}<br /><small>{stage.evidence}</small></li>)}</ul>}
+    {stages.length > 0 && <button type="button" className="secondary-button" onClick={exportReport}>Download peer test report (JSON)</button>}
     {lastRun && <p><small>Last approved attempt: {lastRun.network} at {lastRun.peer} — {lastRun.at}</small></p>}
     {answer && <div><h3>Peer response</h3><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{answer}</pre></div>}
   </section>;
