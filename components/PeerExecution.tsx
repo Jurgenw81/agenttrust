@@ -1,8 +1,8 @@
 "use client";
 import { useState, type FormEvent } from "react";
+import { resolvePeerTarget } from "../lib/peer-target";
 
 type Stage = { status: "pass" | "fail" | "inconclusive"; label: string; evidence: string };
-type PeerManifest = { networks?: Array<{ name?: string; front_man?: string; hocon?: string }> };
 
 export default function PeerExecution() {
   const [site, setSite] = useState("");
@@ -22,28 +22,23 @@ export default function PeerExecution() {
     if (busy) return;
     setBusy(true); setStages([]); setAnswer(""); setLastRun(null);
     try {
-      const url = new URL(site.trim());
-      if (url.protocol !== "https:" || url.port || url.username || url.password || url.search || url.hash)
-        throw new Error("Use an HTTPS peer site URL without credentials, port, query or fragment.");
-      const base = url.pathname.endsWith(".json") ? new URL("./", url) :
-        new URL(url.href.endsWith("/") ? url.href : url.href + "/");
+      const entered = new URL(site.trim());
+      if (entered.protocol !== "https:" || entered.port || entered.username || entered.password ||
+          entered.search || entered.hash) throw new Error("Enter a public HTTPS peer URL.");
+      const base = entered.pathname.endsWith("/agent-manifest.json") ? new URL("./", entered) :
+        new URL(entered.href.endsWith("/") ? entered.href : entered.href + "/");
       if (base.origin === location.origin) throw new Error("Choose a different website for a peer test.");
-      // Discovery precedes any consent to run. No model key is sent to this fetch.
       const response = await fetch(new URL("agent-manifest.json", base), {
         mode: "cors", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(10000)
       });
       if (!response.ok) throw new Error("Manifest HTTP " + response.status);
-      const manifest = await response.json() as PeerManifest;
-      const selected = manifest.networks?.find(item => item.name === network.trim()) ||
-        (!network.trim() && manifest.networks?.length === 1 ? manifest.networks[0] : undefined);
-      if (!selected?.name || !selected.front_man || !/^[a-zA-Z0-9_-]{1,100}$/.test(selected.name))
-        throw new Error("Enter an exact published network name, or use a manifest containing one network.");
+      const manifest: unknown = await response.json();
+      if (!manifest || typeof manifest !== "object") throw new Error("Manifest must be an object.");
+      const resolved = resolvePeerTarget(site, network, manifest);
+      const selected = resolved.entry;
       add("pass", "Peer discovery", selected.name + " at " + base.href);
       if (discoveryOnly) {
-        if (!selected.hocon) throw new Error("Published network has no definition URL.");
-        const graphUrl = new URL(selected.hocon, base);
-        if (graphUrl.protocol !== "https:" || graphUrl.port || graphUrl.username || graphUrl.password ||
-            graphUrl.search || graphUrl.hash) throw new Error("Network definition must use HTTPS without credentials or custom port.");
+        const graphUrl = resolved.graphUrl;
         const graphResponse = await fetch(graphUrl, {
           mode: "cors", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(10000)
         });
@@ -56,7 +51,7 @@ export default function PeerExecution() {
         add("inconclusive", "Remote execution", "Discovery-only test; no agent invoked.");
         return;
       }
-      const target = new URL(encodeURIComponent(selected.name), base);
+      const target = resolved.target;
       // A fresh explicit decision is required for every execution; denial sends no inference request.
       const approved = window.confirm(
         "Run the remote agent network '" + selected.name + "' from " + base.origin +
