@@ -34,5 +34,12 @@
     "direct_byok": true,
     "direct_mcp_requires_cors": true,
     "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "agentTools": [
+      "inspect_agent_manifest"
+    ]
   }
 }
