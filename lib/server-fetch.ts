@@ -1,6 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { request } from "node:https";
 import { isIP } from "node:net";
+import { HttpStatusError } from "./inspect";
 
 // Intentionally IPv4-only: DNS is resolved and the validated address is pinned to the socket.
 // No redirects, proxies, IP literals, custom ports, or credentials.
@@ -50,7 +51,9 @@ export async function fetchPublicJson(input: URL): Promise<unknown> {
     }, res => {
       if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
         res.resume();
-        reject(new Error("HTTP " + (res.statusCode || "unknown") + " (redirects are not followed)"));
+        reject(res.statusCode === 404 || res.statusCode === 410
+          ? new HttpStatusError(res.statusCode)
+          : new Error("HTTP " + (res.statusCode || "unknown") + " (redirects are not followed)"));
         return;
       }
       const chunks: Buffer[] = [];
