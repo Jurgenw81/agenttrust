@@ -1,48 +1,122 @@
+// Open Agentic Web MVP 0.3 publication checks.
+// These checks are deliberately narrower than normative conformance or runtime execution.
 export type Status = "pass" | "fail" | "inconclusive";
 export type Check = { id: string; label: string; status: Status; evidence: string };
-export type Report = { target: string; checkedAt: string; checks: Check[]; disclaimer: string };
-
+export type Report = { target: string; checkedAt: string; checks: Check[]; disclaimer: string; networks: string[] };
+type RecordValue = Record<string, unknown>;
+const isRecord = (x: unknown): x is RecordValue => !!x && typeof x === "object" && !Array.isArray(x);
+const check = (checks: Check[], id: string, label: string, ok: boolean, evidence: string) =>
+  checks.push({ id, label, status: ok ? "pass" : "fail", evidence });
+const note = (checks: Check[], id: string, label: string, evidence: string) =>
+  checks.push({ id, label, status: "inconclusive", evidence });
+const safeUrl = (value: string): URL => {
+  const u = new URL(value);
+  if (u.protocol !== "https:" && !(u.protocol === "http:" && ["localhost", "127.0.0.1"].includes(u.hostname)))
+    throw new Error("HTTPS required except for localhost.");
+  if (u.username || u.password) throw new Error("URL credentials are unsupported.");
+  return u;
+};
+async function getJson(url: URL): Promise<unknown> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(url.toString(), { signal: controller.signal, credentials: "omit" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const length = Number(response.headers.get("content-length") || 0);
+    if (length > 1024 * 1024) throw new Error("Response exceeds 1 MiB.");
+    const body = await response.text();
+    if (body.length > 1024 * 1024) throw new Error("Response exceeds 1 MiB.");
+    return JSON.parse(body) as unknown;
+  } finally { clearTimeout(timeout); }
+}
 export async function inspectManifest(input: string): Promise<Report> {
   const checks: Check[] = [];
+  const networks: string[] = [];
   const report = (target: string): Report => ({
-    target, checkedAt: new Date().toISOString(), checks,
-    disclaimer: "Basic browser inspection only; not specification conformance or a security certification."
+    target, checkedAt: new Date().toISOString(), checks, networks,
+    disclaimer: "Publication checks for MVP 0.3 only. Not a complete specification validation, runtime test, or security certification."
   });
   let url: URL;
   try {
-    url = new URL(input);
-    if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)))
-      throw new Error("HTTPS required except for localhost.");
-    if (url.username || url.password) throw new Error("Embedded URL credentials are unsupported.");
-    checks.push({ id: "url", label: "URL format", status: "pass", evidence: "Accepted URL." });
+    const supplied = safeUrl(input);
+    // A site root or directory resolves to its published manifest.
+    url = supplied.pathname.endsWith(".json") ? supplied : new URL(
+      supplied.pathname.endsWith("/") ? "agent-manifest.json" : supplied.pathname.split("/").pop()?.includes(".") ? "agent-manifest.json" : supplied.pathname.split("/").pop() === "agent-manifest.json" ? "" : "agent-manifest.json",
+      supplied.pathname.endsWith("/") ? supplied : new URL(supplied.pathname + "/", supplied)
+    );
+    safeUrl(url.toString());
+    check(checks, "url", "Manifest URL", true, url.toString());
   } catch (e) {
-    checks.push({ id: "url", label: "URL format", status: "fail", evidence: String(e) });
+    check(checks, "url", "Manifest URL", false, String(e));
     return report(input);
   }
-  let response: Response;
+  let manifest: unknown;
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-    try {
-      response = await fetch(url.toString(), { signal: controller.signal, credentials: "omit" });
-    } finally { clearTimeout(timeout); }
+    manifest = await getJson(url);
+    check(checks, "fetch", "Manifest fetch and JSON", true, "Fetched and parsed public JSON in the browser.");
   } catch (e) {
-    checks.push({ id: "fetch", label: "Browser fetch", status: "inconclusive", evidence: "Network, CORS or timeout: " + String(e) });
+    note(checks, "fetch", "Manifest fetch and JSON", String(e) + ". Network and CORS errors may be indistinguishable.");
     return report(url.toString());
   }
-  checks.push({ id: "http", label: "HTTP response", status: response.ok ? "pass" : "fail", evidence: "HTTP " + response.status });
-  if (!response.ok) return report(url.toString());
-  try {
-    const body = await response.text();
-    if (body.length > 1024 * 1024) throw new Error("Response exceeds 1 MiB inspection limit.");
-    const json: unknown = JSON.parse(body);
-    checks.push({ id: "json", label: "Valid JSON", status: "pass", evidence: "JSON parsed." });
-    const object = json !== null && typeof json === "object" && !Array.isArray(json);
-    checks.push({ id: "root", label: "JSON object root", status: object ? "pass" : "fail", evidence: object ? "Object root found." : "Root is not an object." });
-  } catch (e) {
-    checks.push({ id: "json", label: "Valid JSON", status: "fail", evidence: String(e) });
+  if (!isRecord(manifest)) {
+    check(checks, "root", "Manifest object", false, "Expected a JSON object.");
+    return report(url.toString());
   }
-  checks.push({ id: "schema", label: "Official schema validation", status: "inconclusive", evidence: "Not yet implemented." });
-  checks.push({ id: "runtime", label: "Agent interoperability", status: "inconclusive", evidence: "Not yet implemented." });
+  check(checks, "root", "Manifest object", true, "Top-level object found.");
+  const entries = manifest.networks;
+  if (!Array.isArray(entries) || entries.length === 0) {
+    check(checks, "networks", "Published networks", false, "Expected a non-empty networks array.");
+    return report(url.toString());
+  }
+  check(checks, "networks", "Published networks", true, entries.length + " network(s) declared.");
+  const seen = new Set<string>();
+  for (const [index, raw] of entries.entries()) {
+    const prefix = "network-" + index;
+    if (!isRecord(raw)) {
+      check(checks, prefix, "Network entry", false, "Entry is not an object.");
+      continue;
+    }
+    const name = raw.name;
+    const front = raw.front_man;
+    const hocon = raw.hocon;
+    const fieldsOk = typeof name === "string" && name.length > 0 &&
+      typeof front === "string" && front.length > 0 &&
+      typeof hocon === "string" && hocon.length > 0;
+    check(checks, prefix + "-fields", "Network publication fields", fieldsOk,
+      fieldsOk ? String(name) + " → " + String(hocon) : "Expected non-empty name, front_man and hocon strings.");
+    if (!fieldsOk) continue;
+    const networkName = name as string;
+    networks.push(networkName);
+    check(checks, prefix + "-unique", "Unique network name", !seen.has(networkName), networkName);
+    seen.add(networkName);
+    let definitionUrl: URL;
+    try {
+      definitionUrl = safeUrl(new URL(hocon as string, url).toString());
+    } catch (e) {
+      check(checks, prefix + "-definition-url", "Network definition URL", false, String(e));
+      continue;
+    }
+    let definition: unknown;
+    try {
+      definition = await getJson(definitionUrl);
+      check(checks, prefix + "-definition-fetch", "Network definition fetch", true, definitionUrl.toString());
+    } catch (e) {
+      note(checks, prefix + "-definition-fetch", "Network definition fetch", String(e));
+      continue;
+    }
+    if (!isRecord(definition) || !Array.isArray(definition.tools)) {
+      check(checks, prefix + "-graph", "Network graph structure", false, "Expected a JSON object with tools array.");
+      continue;
+    }
+    const agents = definition.tools.filter(isRecord);
+    const agentNames = agents.map(agent => agent.name).filter((value): value is string => typeof value === "string");
+    check(checks, prefix + "-front", "Front agent reference", agentNames.includes(front as string),
+      "front_man " + String(front) + (agentNames.includes(front as string) ? " found." : " missing from tools."));
+    check(checks, prefix + "-agent-unique", "Unique agent names",
+      new Set(agentNames).size === agentNames.length && agentNames.length === definition.tools.length,
+      agentNames.join(", ") || "No named agents.");
+    note(checks, prefix + "-runtime", "Browser runtime execution", "Requires official runtime integration and an actual agent invocation.");
+  }
+  note(checks, "consent", "Peer consent and isolation", "Cannot verify consent, credential isolation, or cross-site execution by static inspection.");
   return report(url.toString());
 }
