@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 
 type Stage = { status: "pass" | "fail" | "inconclusive"; label: string; evidence: string };
-type PeerManifest = { networks?: Array<{ name?: string; front_man?: string }> };
+type PeerManifest = { networks?: Array<{ name?: string; front_man?: string; hocon?: string }> };
 
 export default function PeerExecution() {
   const [site, setSite] = useState("");
@@ -17,8 +17,8 @@ export default function PeerExecution() {
   const add = (status: Stage["status"], label: string, evidence: string) =>
     setStages(current => [...current, { status, label, evidence }]);
 
-  async function run(event: FormEvent) {
-    event.preventDefault();
+  async function run(event?: FormEvent, discoveryOnly = false) {
+    event?.preventDefault();
     if (busy) return;
     setBusy(true); setStages([]); setAnswer(""); setLastRun(null);
     try {
@@ -39,6 +39,23 @@ export default function PeerExecution() {
       if (!selected?.name || !selected.front_man || !/^[a-zA-Z0-9_-]{1,100}$/.test(selected.name))
         throw new Error("Enter an exact published network name, or use a manifest containing one network.");
       add("pass", "Peer discovery", selected.name + " at " + base.href);
+      if (discoveryOnly) {
+        if (!selected.hocon) throw new Error("Published network has no definition URL.");
+        const graphUrl = new URL(selected.hocon, base);
+        if (graphUrl.protocol !== "https:" || graphUrl.port || graphUrl.username || graphUrl.password ||
+            graphUrl.search || graphUrl.hash) throw new Error("Network definition must use HTTPS without credentials or custom port.");
+        const graphResponse = await fetch(graphUrl, {
+          mode: "cors", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(10000)
+        });
+        if (!graphResponse.ok) throw new Error("Network definition HTTP " + graphResponse.status);
+        const graph = await graphResponse.json() as { tools?: Array<{ name?: string }> };
+        if (!Array.isArray(graph.tools) || !graph.tools.some(agent => agent?.name === selected.front_man))
+          throw new Error("Front agent not found in published network.");
+        add("pass", "Browser network fetch", graphUrl.href);
+        add("pass", "Front agent resolution", selected.front_man + " found.");
+        add("inconclusive", "Remote execution", "Discovery-only test; no agent invoked.");
+        return;
+      }
       const target = new URL(encodeURIComponent(selected.name), base);
       // A fresh explicit decision is required for every execution; denial sends no inference request.
       const approved = window.confirm(
@@ -86,13 +103,33 @@ export default function PeerExecution() {
   return <section className="card">
     <h2>Remote agent execution (experimental)</h2>
     <p>Run a published peer agent in your browser using the official runtime. Each attempt requires explicit approval. The inference provider may charge for model usage.</p>
-    <form onSubmit={run}>
-      <input type="url" aria-label="Peer manifest or site URL" required placeholder="https://peer.example/agent-manifest.json" value={site} onChange={event => setSite(event.target.value)} />
-      <input aria-label="Published network name" placeholder="Network name (optional for single-network sites)" value={network} onChange={event => setNetwork(event.target.value)} />
-      <input aria-label="Inference router URL" type="url" placeholder="Inference router URL (optional)" value={router} onChange={event => setRouter(event.target.value)} />
-      <input aria-label="Inference API key" type="password" autoComplete="off" placeholder="Inference API key (optional; kept in this component)" value={key} onChange={event => setKey(event.target.value)} />
-      <textarea aria-label="Message to peer agent" maxLength={1000} required value={message} onChange={event => setMessage(event.target.value)} />
-      <button disabled={busy}>{busy ? "Running peer…" : "Request peer execution"}</button>
+    <form className="peer-form" onSubmit={event => void run(event)}>
+      <label className="field">Peer manifest or website URL
+        <input type="url" required placeholder="https://peer.example/agent-manifest.json" value={site} onChange={event => setSite(event.target.value)} />
+      </label>
+      <label className="field">Network name <small>(optional when only one network is published)
+        </small><input placeholder="Automatically select single network" value={network} onChange={event => setNetwork(event.target.value)} />
+      </label>
+      <label className="field">Message to remote agent
+        <textarea maxLength={1000} required rows={3} value={message} onChange={event => setMessage(event.target.value)} />
+      </label>
+      <details className="peer-advanced">
+        <summary>Advanced inference settings (optional)</summary>
+        <div className="peer-settings">
+          <label className="field">Inference router URL
+            <input type="url" placeholder="https://provider.example/api" value={router} onChange={event => setRouter(event.target.value)} />
+          </label>
+          <label className="field">Inference API key
+            <input type="password" autoComplete="off" placeholder="Enter key if required" value={key} onChange={event => setKey(event.target.value)} />
+          </label>
+        </div>
+      </details>
+      <div className="peer-actions">
+        <button type="button" className="secondary-button" disabled={busy || !site.trim()} onClick={() => void run(undefined, true)}>
+          {busy ? "Testing…" : "Test browser discovery"}
+        </button>
+        <button type="submit" disabled={busy}>{busy ? "Running…" : "Request peer execution"}</button>
+      </div>
     </form>
     {stages.length > 0 && <ul aria-live="polite">{stages.map((stage, index) =>
       <li key={index}><strong className={stage.status}>{stage.status.toUpperCase()}</strong> — {stage.label}<br /><small>{stage.evidence}</small></li>)}</ul>}
