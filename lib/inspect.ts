@@ -14,6 +14,7 @@ const note = (checks: Check[], id: string, label: string, evidence: string) =>
   checks.push({ id, label, status: "inconclusive", evidence });
 const safeUrl = (value: string): URL => {
   const u = new URL(value);
+  if (u.search || u.hash) throw new Error("Manifest URLs must not contain query parameters or fragments.");
   if (u.protocol !== "https:" && !(u.protocol === "http:" && ["localhost", "127.0.0.1"].includes(u.hostname)))
     throw new Error("HTTPS required except for localhost.");
   if (u.username || u.password) throw new Error("URL credentials are unsupported.");
@@ -93,7 +94,10 @@ export async function inspectManifest(input: string, loadJson: (url: URL) => Pro
   }
   check(checks, "networks", "Published networks", true, entries.length + " network(s) declared.");
   const seen = new Set<string>();
-  for (const [index, raw] of entries.entries()) {
+  if (entries.length > 32) {
+    check(checks, "network-limit", "Inspection network limit", false, "More than 32 networks declared; inspection is capped at 32 to bound server requests.");
+  }
+  for (const [index, raw] of entries.slice(0, 32).entries()) {
     const prefix = "network-" + index;
     if (!isRecord(raw)) {
       check(checks, prefix, "Network entry", false, "Entry is not an object.");
@@ -115,6 +119,7 @@ export async function inspectManifest(input: string, loadJson: (url: URL) => Pro
     let definitionUrl: URL;
     try {
       definitionUrl = safeUrl(new URL(hocon as string, url).toString());
+      if (definitionUrl.origin !== url.origin) throw new Error("Cross-origin network definitions are not fetched by this inspector.");
     } catch (e) {
       check(checks, prefix + "-definition-url", "Network definition URL", false, String(e));
       continue;
