@@ -2,12 +2,12 @@
 
 Open-source interoperability testing for the Open Agentic Web.
 
-**Status:** Early browser-based prototype. Not a security certification or normative specification validator.
+**Status:** Early prototype with browser AI assistant and server-side publication inspection. Not a security certification or normative specification validator.
 
 ## Features
-- Inspect a public HTTPS JSON manifest URL.
+- Inspect public HTTPS website manifests through a server-side endpoint with DNS/IP validation and redirect blocking.
 - Inspect MVP 0.3 agent-manifest.json, fetch declared network JSON, check front-agent references and duplicate agent names.
-- Mark unsupported checks **inconclusive** instead of claiming compliance.
+- Report missing manifest or network JSON (HTTP 404/410) as **FAIL** at the checked URL; ambiguous transport errors remain **INCONCLUSIVE**.
 - Export a JSON report.
 
 ## Run locally
@@ -22,16 +22,16 @@ Open http://localhost:3000.
 
 ## Browser assistant
 
-The page mounts the reference runtime against the site's own `agent-manifest.json` and `agenttrust.network.json`. Open **AI model settings** and supply a supported provider key to use the assistant. The key is handled by the browser runtime, not by an AgentTrust backend. The assistant explains inspection results but does not yet invoke the inspector as a registered site action.
+The page mounts the reference runtime against the site's own `agent-manifest.json` and `agenttrust.network.json`. Open **AI model settings** and supply a supported provider key to use the assistant. The key is handled by the browser runtime, not by an AgentTrust backend. The assistant can invoke the read-only `website_inspect_agent_manifest` site action, which uses the server-side inspector.
 
 ## Try a reference manifest
 
-Use the official example manifest at https://raw.githubusercontent.com/cognizant-ai-labs/agentic-web/main/examples/marrow_point_pizza_agentified/agent-manifest.json . Browser CORS restrictions may prevent inspecting some hosts.
+Use the official example manifest at https://raw.githubusercontent.com/cognizant-ai-labs/agentic-web/main/examples/marrow_point_pizza_agentified/agent-manifest.json . Server-side inspection avoids browser CORS restrictions, but only public HTTPS hosts are allowed.
 
 ## Roadmap
 1. Implement validation against the official Open Agentic Web schema.
 2. Validate reference browser runtime boot and chat in CI and a real browser; pin an audited upstream revision.
-3. Register read-only inspection-result actions and demonstrate user-approved cross-site agent interactions.
+3. Demonstrate user-approved cross-site agent interactions.
 4. Add interoperability fixtures, evidence, and continuous monitoring.
 
 Only test endpoints you are authorized to access. MIT licensed.
