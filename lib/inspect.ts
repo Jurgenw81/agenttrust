@@ -119,7 +119,10 @@ export async function inspectManifest(input: string, loadJson: (url: URL) => Pro
     let definitionUrl: URL;
     try {
       definitionUrl = safeUrl(new URL(hocon as string, url).toString());
-      if (definitionUrl.origin !== url.origin) throw new Error("Cross-origin network definitions are not fetched by this inspector.");
+      if (definitionUrl.origin !== url.origin) {
+        note(checks, prefix + "-definition-url", "Cross-origin network definition", "Cross-origin network definitions are permitted by the specification but are not fetched by this conservative inspector.");
+        continue;
+      }
     } catch (e) {
       check(checks, prefix + "-definition-url", "Network definition URL", false, String(e));
       continue;
