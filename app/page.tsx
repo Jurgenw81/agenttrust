@@ -1,8 +1,13 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { inspectManifest, type Report } from "../lib/inspect";
 import AgentAssistant from "../components/AgentAssistant";
 export default function Home() {
+  useEffect(() => {
+    const host = window as typeof window & { agenttrustInspect?: (url: string) => Promise<Report> };
+    host.agenttrustInspect = inspectManifest;
+    return () => { delete host.agenttrustInspect; };
+  }, []);
   const [url, setUrl] = useState("");
   const [result, setResult] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false);
