@@ -1,0 +1,34 @@
+{
+  "metadata": {
+    "description": "Minimal read-only interoperability test agent",
+    "sample_queries": [
+      "Identify yourself in one sentence."
+    ]
+  },
+  "llm_config": {
+    "model_name": "alibaba/qwen3.8-flash"
+  },
+  "max_steps": 4,
+  "tools": [
+    {
+      "name": "echo_assistant",
+      "function": {
+        "description": "A minimal test agent that answers a user's message without external tools.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string",
+              "description": "The user message."
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "instructions": "You are Echo Assistant, a minimal test agent for AgentTrust interoperability. Respond to the user's question in one short sentence. State that you are echo_assistant in network agenttrust_echo_peer. Do not call tools, external agents, or websites.",
+      "tools": []
+    }
+  ]
+}
