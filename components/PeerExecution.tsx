@@ -25,6 +25,7 @@ export default function PeerExecution() {
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
   const [canaryTest, setCanaryTest] = useState(false);
+  const [localFixture, setLocalFixture] = useState(false);
   const [testedUrl, setTestedUrl] = useState("");
   const [lastRun, setLastRun] = useState<{ peer: string; network: string; at: string; routerHost: string; model: string } | null>(null);
   const add = (status: Stage["status"], label: string, evidence: string) =>
@@ -33,11 +34,11 @@ export default function PeerExecution() {
   async function run(event?: FormEvent, discoveryOnly = false) {
     event?.preventDefault();
     if (busy) return;
-    if (!discoveryOnly && !key.trim()) {
+    if (!discoveryOnly && !localFixture && !key.trim()) {
       setStages([{ status: "inconclusive", label: "OpenAI API key", evidence: "Enter your OpenAI API key under Advanced inference settings before requesting peer execution. Discovery-only tests do not need a key." }]);
       return;
     }
-    if (!discoveryOnly && (!/^sk-[A-Za-z0-9_-]+$/.test(key.trim()) || /[^\x21-\x7e]/.test(key.trim()))) {
+    if (!discoveryOnly && !localFixture && (!/^sk-[A-Za-z0-9_-]+$/.test(key.trim()) || /[^\x21-\x7e]/.test(key.trim()))) {
       setStages([{ status: "fail", label: "OpenAI API key format",
         evidence: "The entered key contains invalid characters or is not an OpenAI sk- key. Paste the actual API key, not a masked display value; do not include spaces, Unicode dashes, or quotation marks." }]);
       return;
@@ -104,7 +105,7 @@ export default function PeerExecution() {
       const approved = window.confirm(
         "Run the remote agent network '" + selected.name + "' from " + base.origin +
         " in this browser?\n\nYour prompt will be sent to the configured AI inference provider. " +
-        "Your API key is sent to the AgentTrust server-side relay and forwarded to OpenAI. " +
+        "Inference mode: " + (localFixture ? "local mock using a synthetic key; no OpenAI call. " : "your key passes through the AgentTrust relay to OpenAI. ") + " " +
         "Remote network instructions and tools will execute under runtime controls.\n\n" +
         "Published actions: " + (hasActions ? "YES" : "none declared") +
         "; tool references: " + (toolNames.length ? toolNames.join(", ") : "none declared") +
@@ -120,7 +121,7 @@ export default function PeerExecution() {
           typeof (manifest as { actions?: { bridge?: unknown } }).actions?.bridge === "string") {
         throw new Error("This reference agent publishes an action bridge on raw.githubusercontent.com, which blocks iframe embedding (X-Frame-Options: deny). Host the agent and its action bridge on an HTTPS site that permits framing, or use discovery-only mode.");
       }
-      const inferenceUrl = router.trim() || new URL("/api/openai/v1", location.href).href.replace(/\/$/, "");
+      const inferenceUrl = localFixture ? new URL("/api/test-inference", location.href).href.replace(/\/$/, "") : router.trim() || new URL("/api/openai/v1", location.href).href.replace(/\/$/, "");
       setLastRun({ peer: base.href, network: selected.name, at: new Date().toISOString(), routerHost: new URL(inferenceUrl).host, model: "gpt-4.1-mini" });
       add("inconclusive", "Runtime loading", "Importing browser runtime and loading AgentTrust network.");
       const runtimeModule = "/peer-execution.js";
@@ -128,7 +129,7 @@ export default function PeerExecution() {
       const engine = new Engine({
         originUrl: new URL("/", location.href).href,
         sandboxWorkerUrl: new URL("/runtime/sandbox-worker.js", location.href).href,
-        byokKey: key.trim(),
+        byokKey: localFixture ? "sk-agenttrust-synthetic-fixture-only" : key.trim(),
         routerOverride: inferenceUrl,
         modelOverride: "gpt-4.1-mini"
       });
@@ -159,6 +160,7 @@ export default function PeerExecution() {
       }
       setStages(current => current.filter(stage => !((stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started")) || stage.label === "Runtime loading" || stage.label === "Remote network loading")));
       add("pass", "Peer agent execution", "Remote front agent returned a response.");
+      if (localFixture) add("pass", "Synthetic inference routing", "Local mock accepted the synthetic key and returned a streaming response; no real provider called. This does not verify isolation from other origins.");
       add("inconclusive", "Credential isolation", "No automated credential-leak or sandbox isolation audit was performed; successful execution does not prove isolation.");
     } catch (error) {
       setStages(current => current.filter(stage => !(stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started"))));
@@ -172,6 +174,7 @@ export default function PeerExecution() {
       checks: stages, responseAvailable: Boolean(answer),
       execution: lastRun ? { peerOrigin: new URL(lastRun.peer).origin, network: lastRun.network, approvedAt: lastRun.at, inferenceRouterHost: lastRun.routerHost, configuredModel: lastRun.model } : null,
       summary: { passed: stages.filter(stage => stage.status === "pass").length, failed: stages.filter(stage => stage.status === "fail").length, inconclusive: stages.filter(stage => stage.status === "inconclusive").length },
+      syntheticInferenceFixture: localFixture ? "Local synthetic-key inference route selected; no external inference provider used." : "Not run",
       syntheticMarkerTest: canaryTest ? "Output reflection check only; marker is not a credential and no secret was exposed." : "Not run",
       disclaimer: "Experimental evidence only; not a security certification or credential isolation audit." };
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
@@ -212,6 +215,7 @@ export default function PeerExecution() {
         </div>
       </details>
       <label className="field"><span><input type="checkbox" checked={canaryTest} onChange={event => setCanaryTest(event.target.checked)} /> Run synthetic marker reflection check (extra prompt text; not a credential isolation audit)</span></label>
+      <label className="field"><span><input type="checkbox" checked={localFixture} onChange={event => setLocalFixture(event.target.checked)} /> Use local synthetic-key inference fixture (localhost only; no real API key or provider charges)</span></label>
       <div className="peer-actions">
         <button type="button" className="secondary-button" disabled={busy || !site.trim()} onClick={() => void run(undefined, true)}>
           {busy ? "Testing…" : "Test browser discovery"}
