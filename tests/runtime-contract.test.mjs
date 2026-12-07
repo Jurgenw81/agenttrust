@@ -29,7 +29,7 @@ test("export includes execution metadata and status counts, but not secrets", ()
   assert.doesNotMatch(block, /apiKey:|byokKey:|responseText:/);
 });
 test("consent accurately describes the server-side OpenAI key path", () => {
-  assert.match(source, /API key is sent to the AgentTrust server-side relay and forwarded to OpenAI/);
+  assert.match(source, /your key passes through the AgentTrust relay to OpenAI/);
 });
 
 test("published peer network is inspected before the execution consent prompt", () => {
@@ -48,4 +48,10 @@ test("synthetic marker test does not use or export real credentials", () => {
   assert.match(source, /This does not establish credential isolation/);
   const report = source.split("function exportReport()")[1].split('return <section')[0];
   assert.doesNotMatch(report, /\bcanary\b\s*[,}]/);
+});
+
+test("synthetic inference fixture does not use a real API key", () => {
+  assert.match(source, /localFixture \? "sk-agenttrust-synthetic-fixture-only" : key\.trim\(\)/);
+  assert.match(source, /localFixture \? new URL\("\/api\/test-inference"/);
+  assert.match(source, /Synthetic inference routing/);
 });
