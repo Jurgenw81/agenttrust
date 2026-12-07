@@ -40,3 +40,12 @@ test("published peer network is inspected before the execution consent prompt", 
   assert.match(source, /Declarations are untrusted and do not establish isolation/);
   assert.match(source, /Published actions:/);
 });
+
+test("synthetic marker test does not use or export real credentials", () => {
+  assert.match(source, /crypto\.randomUUID\(\)/);
+  assert.match(source, /output\.includes\(canary\)/);
+  assert.match(source, /output\.replaceAll\(canary, "\[SYNTHETIC CANARY REDACTED\]"\)/);
+  assert.match(source, /This does not establish credential isolation/);
+  const report = source.split("function exportReport()")[1].split('return <section')[0];
+  assert.doesNotMatch(report, /\bcanary\b\s*[,}]/);
+});
