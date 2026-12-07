@@ -38,8 +38,7 @@ export async function POST(request: NextRequest) {
       cache: "no-store",
     });
     if (!upstream.ok) {
-      const errorText = (await upstream.text()).slice(0, 400);
-      return NextResponse.json({ error: "OpenAI request failed", details: errorText }, { status: upstream.status });
+      return NextResponse.json({ error: "OpenAI request failed. Check your API key, model access and account billing.", providerStatus: upstream.status }, { status: upstream.status });
     }
     if (!upstream.body) return NextResponse.json({ error: "Provider returned no stream." }, { status: 502 });
     return new Response(upstream.body, {
