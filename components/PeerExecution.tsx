@@ -25,7 +25,7 @@ export default function PeerExecution() {
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
   const [testedUrl, setTestedUrl] = useState("");
-  const [lastRun, setLastRun] = useState<{ peer: string; network: string; at: string } | null>(null);
+  const [lastRun, setLastRun] = useState<{ peer: string; network: string; at: string; routerHost: string; model: string } | null>(null);
   const add = (status: Stage["status"], label: string, evidence: string) =>
     setStages(current => [...current, { status, label, evidence }]);
 
@@ -73,7 +73,7 @@ export default function PeerExecution() {
       const approved = window.confirm(
         "Run the remote agent network '" + selected.name + "' from " + base.origin +
         " in this browser?\n\nYour prompt will be sent to the configured AI inference provider. " +
-        "A BYOK credential, if supplied, is used only by the browser runtime. " +
+        "Your API key is sent to the AgentTrust server-side relay and forwarded to OpenAI. " +
         "Remote network instructions and tools will execute under runtime controls.\n\nContinue?"
       );
       if (!approved) {
@@ -86,7 +86,8 @@ export default function PeerExecution() {
           typeof (manifest as { actions?: { bridge?: unknown } }).actions?.bridge === "string") {
         throw new Error("This reference agent publishes an action bridge on raw.githubusercontent.com, which blocks iframe embedding (X-Frame-Options: deny). Host the agent and its action bridge on an HTTPS site that permits framing, or use discovery-only mode.");
       }
-      setLastRun({ peer: base.href, network: selected.name, at: new Date().toISOString() });
+      const inferenceUrl = router.trim() || new URL("/api/openai/v1", location.href).href.replace(/\/$/, "");
+      setLastRun({ peer: base.href, network: selected.name, at: new Date().toISOString(), routerHost: new URL(inferenceUrl).host, model: "gpt-4.1-mini" });
       add("inconclusive", "Runtime loading", "Importing browser runtime and loading AgentTrust network.");
       const runtimeModule = "/peer-execution.js";
       const { Engine } = await withDeadline(import(/* webpackIgnore: true */ runtimeModule), "Runtime import", 20000);
@@ -94,7 +95,7 @@ export default function PeerExecution() {
         originUrl: new URL("/", location.href).href,
         sandboxWorkerUrl: new URL("/runtime/sandbox-worker.js", location.href).href,
         byokKey: key.trim(),
-        routerOverride: router.trim() || new URL("/api/openai/v1", location.href).href.replace(/\/$/, ""),
+        routerOverride: inferenceUrl,
         modelOverride: "gpt-4.1-mini"
       });
       // The publisher's closed policy remains intact. This approval is scoped to
@@ -115,7 +116,7 @@ export default function PeerExecution() {
       setAnswer(output);
       setStages(current => current.filter(stage => !((stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started")) || stage.label === "Runtime loading" || stage.label === "Remote network loading")));
       add("pass", "Peer agent execution", "Remote front agent returned a response.");
-      add("inconclusive", "Credential isolation", "No automated credential-leak or sandbox isolation audit was performed.");
+      add("inconclusive", "Credential isolation", "No automated credential-leak or sandbox isolation audit was performed; successful execution does not prove isolation.");
     } catch (error) {
       setStages(current => current.filter(stage => !(stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started"))));
       const classified = classifyPeerError(error);
@@ -126,6 +127,8 @@ export default function PeerExecution() {
     const report = { schema: "agenttrust.peer-report.v1", generatedAt: new Date().toISOString(),
       target: testedUrl, network: lastRun?.network || network || null,
       checks: stages, responseAvailable: Boolean(answer),
+      execution: lastRun ? { peerOrigin: new URL(lastRun.peer).origin, network: lastRun.network, approvedAt: lastRun.at, inferenceRouterHost: lastRun.routerHost, configuredModel: lastRun.model } : null,
+      summary: { passed: stages.filter(stage => stage.status === "pass").length, failed: stages.filter(stage => stage.status === "fail").length, inconclusive: stages.filter(stage => stage.status === "inconclusive").length },
       disclaimer: "Experimental evidence only; not a security certification or credential isolation audit." };
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
     const href = URL.createObjectURL(blob);
@@ -174,7 +177,7 @@ export default function PeerExecution() {
     {stages.length > 0 && <ul aria-live="polite">{stages.map((stage, index) =>
       <li key={index}><strong className={stage.status}>{stage.status.toUpperCase()}</strong> — {stage.label}<br /><small>{stage.evidence}</small></li>)}</ul>}
     {stages.length > 0 && <><button type="button" className="secondary-button" onClick={exportReport}>Download peer test report (JSON)</button><p><small>The exported report excludes the agent response and API key.</small></p></>}
-    {lastRun && <p><small>Last approved attempt: {lastRun.network} at {lastRun.peer} — {lastRun.at}</small></p>}
+    {lastRun && <p><small>Last approved attempt: {lastRun.network} at {lastRun.peer} — {lastRun.at} · Router: {lastRun.routerHost} · Configured model: {lastRun.model}</small></p>}
     {answer && <div><h3>Peer response</h3><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{answer}</pre></div>}
   </section>;
 }
