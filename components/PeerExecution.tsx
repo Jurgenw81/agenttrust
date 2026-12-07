@@ -43,6 +43,25 @@ export default function PeerExecution() {
         evidence: "The entered key contains invalid characters or is not an OpenAI sk- key. Paste the actual API key, not a masked display value; do not include spaces, Unicode dashes, or quotation marks." }]);
       return;
     }
+    // Never forward BYOK credentials to a caller-supplied third-party router.
+    // The local fixture is intentionally restricted to loopback development.
+    const loopback = ["localhost", "127.0.0.1"].includes(location.hostname);
+    if (!discoveryOnly && localFixture && !loopback) {
+      setStages([{ status: "fail", label: "Synthetic fixture scope", evidence: "Synthetic inference is available only on localhost or 127.0.0.1." }]);
+      return;
+    }
+    if (!discoveryOnly && !localFixture && router.trim()) {
+      try {
+        const requestedRouter = new URL(router.trim());
+        if (requestedRouter.origin !== location.origin || requestedRouter.pathname.replace(/\\/$/, "") !== "/api/openai/v1" ||
+            requestedRouter.search || requestedRouter.hash || requestedRouter.username || requestedRouter.password) {
+          throw new Error("Custom inference routers are disabled for BYOK safety. Use the same-origin /api/openai/v1 relay.");
+        }
+      } catch {
+        setStages([{ status: "fail", label: "Inference router safety", evidence: "Only the same-origin /api/openai/v1 relay is permitted when supplying a real API key." }]);
+        return;
+      }
+    }
     setBusy(true); setStages([]); setAnswer(""); setLastRun(null); setTestedUrl(site.trim());
     try {
       const entered = new URL(site.trim());
@@ -206,8 +225,8 @@ export default function PeerExecution() {
       <details className="peer-advanced">
         <summary>OpenAI API key (required for execution) / advanced settings</summary>
         <div className="peer-settings">
-          <label className="field">Inference router URL
-            <input type="url" placeholder="Default: AgentTrust OpenAI relay" value={router} onChange={event => setRouter(event.target.value)} />
+          <label className="field">Inference router URL (same-origin OpenAI relay only)
+            <input type="url" placeholder="Default: AgentTrust OpenAI relay (external routers blocked)" value={router} onChange={event => setRouter(event.target.value)} />
           </label>
           <label className="field">OpenAI API key (required for execution)
             <input type="password" autoComplete="off" placeholder="Your OpenAI API key (required for execution)" value={key} onChange={event => setKey(event.target.value)} />
