@@ -5,6 +5,15 @@ import { classifyPeerError, safePeerEvidence } from "../lib/peer-errors";
 
 type Stage = { status: "pass" | "fail" | "inconclusive"; label: string; evidence: string };
 
+async function withDeadline<T>(work: Promise<T>, label: string, milliseconds: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([work, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(label + " exceeded " + milliseconds / 1000 + " seconds. The underlying request may still be running; do not retry immediately.")), milliseconds);
+    })]);
+  } finally { if (timer !== undefined) clearTimeout(timer); }
+}
+
 export default function PeerExecution() {
   const [site, setSite] = useState("");
   const [network, setNetwork] = useState("");
@@ -69,8 +78,9 @@ export default function PeerExecution() {
       }
       add("pass", "User consent", "Explicit one-time approval for " + target.href);
       setLastRun({ peer: base.href, network: selected.name, at: new Date().toISOString() });
+      add("inconclusive", "Runtime loading", "Importing browser runtime and loading AgentTrust network.");
       const runtimeModule = "/peer-execution.js";
-      const { Engine } = await import(/* webpackIgnore: true */ runtimeModule);
+      const { Engine } = await withDeadline(import(/* webpackIgnore: true */ runtimeModule), "Runtime import", 20000);
       const engine = new Engine({
         originUrl: new URL("/", location.href).href,
         sandboxWorkerUrl: new URL("/runtime/sandbox-worker.js", location.href).href,
@@ -79,18 +89,20 @@ export default function PeerExecution() {
       });
       // The publisher's closed policy remains intact. This approval is scoped to
       // this fresh engine instance and one peer origin, not persisted globally.
-      await engine.loadTop();
+      await withDeadline(engine.loadTop(), "Local runtime initialization", 30000);
+      add("pass", "Local runtime initialization", "AgentTrust network compiled successfully.");
       engine.runtimeAllowedPeers.add(base.origin);
       engine.onConsent = async () => "decline"; // No nested peer hops are approved.
-      const session = await engine.resolveRemote(target.href, [], undefined, engine.top.manifest);
+      add("inconclusive", "Remote network loading", "Fetching and compiling the selected peer network.");
+      const session = await withDeadline(engine.resolveRemote(target.href, [], undefined, engine.top.manifest), "Remote network compilation", 30000);
       add("pass", "Peer runtime compilation", "Official browser runtime loaded and compiled " + selected.name);
       add("inconclusive", "Peer execution", "Invocation started; awaiting the inference provider.");
-      const result = await session.invoke({ user_message: { text: message }, sly_data: {} });
+      const result = await withDeadline(session.invoke({ user_message: { text: message }, sly_data: {} }), "Inference request", 60000);
       const output = typeof result === "string" ? result : result?.text;
       if (typeof output !== "string" || !output.trim() || output.startsWith("Error from "))
         throw new Error(output || "Peer returned no readable response.");
       setAnswer(output);
-      setStages(current => current.filter(stage => !(stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started"))));
+      setStages(current => current.filter(stage => !((stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started")) || stage.label === "Runtime loading" || stage.label === "Remote network loading")));
       add("pass", "Peer agent execution", "Remote front agent returned a response.");
       add("inconclusive", "Credential isolation", "No automated credential-leak or sandbox isolation audit was performed.");
     } catch (error) {
