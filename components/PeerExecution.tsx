@@ -90,7 +90,8 @@ export default function PeerExecution() {
         originUrl: new URL("/", location.href).href,
         sandboxWorkerUrl: new URL("/runtime/sandbox-worker.js", location.href).href,
         byokKey: key,
-        routerOverride: router.trim()
+        routerOverride: router.trim() || new URL("/api/openai/v1", location.href).href.replace(/\/$/, ""),
+        modelOverride: "gpt-4.1-mini"
       });
       // The publisher's closed policy remains intact. This approval is scoped to
       // this fresh engine instance and one peer origin, not persisted globally.
@@ -145,10 +146,10 @@ export default function PeerExecution() {
         <summary>Advanced inference settings (optional)</summary>
         <div className="peer-settings">
           <label className="field">Inference router URL
-            <input type="url" placeholder="https://provider.example/api" value={router} onChange={event => setRouter(event.target.value)} />
+            <input type="url" placeholder="Default: AgentTrust OpenAI relay" value={router} onChange={event => setRouter(event.target.value)} />
           </label>
           <label className="field">Inference API key
-            <input type="password" autoComplete="off" placeholder="Enter key if required" value={key} onChange={event => setKey(event.target.value)} />
+            <input type="password" autoComplete="off" placeholder="Your OpenAI API key (required for execution)" value={key} onChange={event => setKey(event.target.value)} />
           </label>
         </div>
       </details>
