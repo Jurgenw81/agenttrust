@@ -1,0 +1,24 @@
+{
+  "brand": "AgentTrust Test Peer",
+  "networks": [
+    {
+      "name": "agenttrust_echo_peer",
+      "front_man": "echo_assistant",
+      "hocon": "./echo.network.json",
+      "description": "A minimal cross-origin peer with no remote actions."
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed"
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true
+  }
+}
