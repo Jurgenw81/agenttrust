@@ -53,7 +53,7 @@ export default function PeerExecution() {
     if (!discoveryOnly && !localFixture && router.trim()) {
       try {
         const requestedRouter = new URL(router.trim());
-        if (requestedRouter.origin !== location.origin || requestedRouter.pathname.replace(/\\/$/, "") !== "/api/openai/v1" ||
+        if (requestedRouter.origin !== location.origin || (requestedRouter.pathname.endsWith("/") ? requestedRouter.pathname.slice(0, -1) : requestedRouter.pathname) !== "/api/openai/v1" ||
             requestedRouter.search || requestedRouter.hash || requestedRouter.username || requestedRouter.password) {
           throw new Error("Custom inference routers are disabled for BYOK safety. Use the same-origin /api/openai/v1 relay.");
         }
