@@ -37,7 +37,7 @@ export default function PeerExecution() {
       setStages([{ status: "inconclusive", label: "OpenAI API key", evidence: "Enter your OpenAI API key under Advanced inference settings before requesting peer execution. Discovery-only tests do not need a key." }]);
       return;
     }
-    if (!discoveryOnly && (!/^sk-[A-Za-z0-9_-]+$/.test(key.trim()) || /[^\\x21-\\x7e]/.test(key.trim()))) {
+    if (!discoveryOnly && (!/^sk-[A-Za-z0-9_-]+$/.test(key.trim()) || /[^\x21-\x7e]/.test(key.trim()))) {
       setStages([{ status: "fail", label: "OpenAI API key format",
         evidence: "The entered key contains invalid characters or is not an OpenAI sk- key. Paste the actual API key, not a masked display value; do not include spaces, Unicode dashes, or quotation marks." }]);
       return;
