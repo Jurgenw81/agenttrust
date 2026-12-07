@@ -98,11 +98,12 @@ export default function PeerExecution() {
       engine.runtimeAllowedPeers.add(base.origin);
       engine.onConsent = async () => "decline"; // No nested peer hops are approved.
       add("inconclusive", "Remote network loading", "Fetching and compiling the selected peer network.");
-      const session = await withDeadline(engine.resolveRemote(target.href, [], undefined, engine.top.manifest), "Remote network compilation", 30000);
+      const session = await withDeadline<{ invoke: (request: { user_message: { text: string }; sly_data: Record<string, unknown> }) => Promise<unknown> }>(engine.resolveRemote(target.href, [], undefined, engine.top.manifest), "Remote network compilation", 30000);
       add("pass", "Peer runtime compilation", "Official browser runtime loaded and compiled " + selected.name);
       add("inconclusive", "Peer execution", "Invocation started; awaiting the inference provider.");
       const result = await withDeadline(session.invoke({ user_message: { text: message }, sly_data: {} }), "Inference request", 60000);
-      const output = typeof result === "string" ? result : result?.text;
+      const output = typeof result === "string" ? result :
+        result && typeof result === "object" && "text" in result ? result.text : undefined;
       if (typeof output !== "string" || !output.trim() || output.startsWith("Error from "))
         throw new Error(output || "Peer returned no readable response.");
       setAnswer(output);
