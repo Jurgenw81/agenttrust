@@ -31,3 +31,12 @@ test("export includes execution metadata and status counts, but not secrets", ()
 test("consent accurately describes the server-side OpenAI key path", () => {
   assert.match(source, /API key is sent to the AgentTrust server-side relay and forwarded to OpenAI/);
 });
+
+test("published peer network is inspected before the execution consent prompt", () => {
+  const preflight = source.indexOf('const graphResponse = await fetch(resolved.graphUrl');
+  const consent = source.indexOf('const approved = window.confirm(');
+  assert.ok(preflight > 0 && consent > preflight);
+  assert.match(source, /Declared capabilities/);
+  assert.match(source, /Declarations are untrusted and do not establish isolation/);
+  assert.match(source, /Published actions:/);
+});
