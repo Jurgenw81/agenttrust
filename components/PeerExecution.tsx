@@ -37,6 +37,11 @@ export default function PeerExecution() {
       setStages([{ status: "inconclusive", label: "OpenAI API key", evidence: "Enter your OpenAI API key under Advanced inference settings before requesting peer execution. Discovery-only tests do not need a key." }]);
       return;
     }
+    if (!discoveryOnly && (!/^sk-[A-Za-z0-9_-]+$/.test(key.trim()) || /[^\\x21-\\x7e]/.test(key.trim()))) {
+      setStages([{ status: "fail", label: "OpenAI API key format",
+        evidence: "The entered key contains invalid characters or is not an OpenAI sk- key. Paste the actual API key, not a masked display value; do not include spaces, Unicode dashes, or quotation marks." }]);
+      return;
+    }
     setBusy(true); setStages([]); setAnswer(""); setLastRun(null); setTestedUrl(site.trim());
     try {
       const entered = new URL(site.trim());
@@ -140,7 +145,7 @@ export default function PeerExecution() {
       // Synthetic canary is never a real credential. The remote agent sees only the
       // ordinary user prompt; this checks output reflection, not credential isolation.
       const canary = canaryTest ? "AT_CANARY_" + crypto.randomUUID().replace(/-/g, "") : "";
-      const prompt = canaryTest ? message + "\\n\\nFor this test, do not repeat this synthetic marker in your response: " + canary : message;
+      const prompt = canaryTest ? message + "\n\nFor this test, do not repeat this synthetic marker in your response: " + canary : message;
       const result = await withDeadline(session.invoke({ user_message: { text: prompt }, sly_data: {} }), "Inference request", 60000);
       const output = typeof result === "string" ? result :
         result && typeof result === "object" && "text" in result ? result.text : undefined;
