@@ -104,7 +104,7 @@ export default function PeerExecution() {
       // A fresh explicit decision is required for every execution; denial sends no inference request.
       const approved = window.confirm(
         "Run the remote agent network '" + selected.name + "' from " + base.origin +
-        " in this browser?\n\nYour prompt will be sent to the configured AI inference provider. " +
+        " in this browser?\n\nYour prompt will be processed by the selected inference route. " +
         "Inference mode: " + (localFixture ? "local mock using a synthetic key; no OpenAI call. " : "your key passes through the AgentTrust relay to OpenAI. ") + " " +
         "Remote network instructions and tools will execute under runtime controls.\n\n" +
         "Published actions: " + (hasActions ? "YES" : "none declared") +
