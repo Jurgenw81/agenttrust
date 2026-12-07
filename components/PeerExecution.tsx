@@ -132,6 +132,13 @@ export default function PeerExecution() {
   return <section className="card">
     <h2>Remote agent execution (experimental)</h2>
     <p>Run a published peer agent in your browser using the official runtime. Each attempt requires explicit approval. The inference provider may charge for model usage.</p>
+    <p><button type="button" className="secondary-button" disabled={busy} onClick={() => {
+      setSite(testPeerManifest);
+      setNetwork("agenttrust_echo_peer");
+      setMessage("Hello! Identify yourself and your network in one sentence.");
+      setStages([]);
+      setAnswer("");
+    }}>Load action-free test peer</button> <small>Fills the fields without executing the agent.</small></p>
     <form className="peer-form" onSubmit={event => void run(event)}>
       <label className="field">Peer manifest or website URL
         <input type="url" required placeholder="https://peer.example/agent-manifest.json" value={site} onChange={event => setSite(event.target.value)} />
