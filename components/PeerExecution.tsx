@@ -77,6 +77,10 @@ export default function PeerExecution() {
         return;
       }
       add("pass", "User consent", "Explicit one-time approval for " + target.href);
+      if (resolved.graphUrl.hostname === "raw.githubusercontent.com" &&
+          typeof (manifest as { actions?: { bridge?: unknown } }).actions?.bridge === "string") {
+        throw new Error("This reference agent publishes an action bridge on raw.githubusercontent.com, which blocks iframe embedding (X-Frame-Options: deny). Host the agent and its action bridge on an HTTPS site that permits framing, or use discovery-only mode.");
+      }
       setLastRun({ peer: base.href, network: selected.name, at: new Date().toISOString() });
       add("inconclusive", "Runtime loading", "Importing browser runtime and loading AgentTrust network.");
       const runtimeModule = "/peer-execution.js";
