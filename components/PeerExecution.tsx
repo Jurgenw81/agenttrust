@@ -105,7 +105,7 @@ export default function PeerExecution() {
       const output = typeof result === "string" ? result :
         result && typeof result === "object" && "text" in result ? result.text : undefined;
       if (typeof output !== "string" || !output.trim() || output.startsWith("Error from "))
-        throw new Error(output || "Peer returned no readable response.");
+        throw new Error(typeof output === "string" && output ? output : "Peer returned no readable response.");
       setAnswer(output);
       setStages(current => current.filter(stage => !((stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started")) || stage.label === "Runtime loading" || stage.label === "Remote network loading")));
       add("pass", "Peer agent execution", "Remote front agent returned a response.");
