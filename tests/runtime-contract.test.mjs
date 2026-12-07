@@ -55,3 +55,10 @@ test("synthetic inference fixture does not use a real API key", () => {
   assert.match(source, /localFixture \? new URL\("\/api\/test-inference"/);
   assert.match(source, /Synthetic inference routing/);
 });
+
+test("real BYOK credentials cannot be routed to an arbitrary external endpoint", () => {
+  assert.match(source, /requestedRouter\.origin !== location\.origin/);
+  assert.match(source, /requestedRouter\.search \|\| requestedRouter\.hash/);
+  assert.match(source, /Only the same-origin \/api\/openai\/v1 relay is permitted/);
+  assert.match(source, /!discoveryOnly && localFixture && !loopback/);
+});
