@@ -35,8 +35,9 @@ export default function PeerExecution() {
       });
       if (!response.ok) throw new Error("Manifest HTTP " + response.status);
       const manifest: unknown = await response.json();
-      if (!manifest || typeof manifest !== "object") throw new Error("Manifest must be an object.");
-      const resolved = resolvePeerTarget(site, network, manifest);
+      if (!manifest || typeof manifest !== "object" || Array.isArray(manifest))
+        throw new Error("Manifest must be an object.");
+      const resolved = resolvePeerTarget(site, network, manifest as { networks?: unknown });
       const selected = resolved.entry;
       add("pass", "Peer discovery", selected.name + " at " + base.href);
       if (discoveryOnly) {
@@ -101,7 +102,7 @@ export default function PeerExecution() {
   function exportReport() {
     const report = { schema: "agenttrust.peer-report.v1", generatedAt: new Date().toISOString(),
       target: testedUrl, network: lastRun?.network || network || null,
-      checks: stages, response: answer || null,
+      checks: stages, responseAvailable: Boolean(answer),
       disclaimer: "Experimental evidence only; not a security certification or credential isolation audit." };
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
     const href = URL.createObjectURL(blob);
@@ -142,7 +143,7 @@ export default function PeerExecution() {
     </form>
     {stages.length > 0 && <ul aria-live="polite">{stages.map((stage, index) =>
       <li key={index}><strong className={stage.status}>{stage.status.toUpperCase()}</strong> — {stage.label}<br /><small>{stage.evidence}</small></li>)}</ul>}
-    {stages.length > 0 && <button type="button" className="secondary-button" onClick={exportReport}>Download peer test report (JSON)</button>}
+    {stages.length > 0 && <><button type="button" className="secondary-button" onClick={exportReport}>Download peer test report (JSON)</button><p><small>The exported report excludes the agent response and API key.</small></p></>}
     {lastRun && <p><small>Last approved attempt: {lastRun.network} at {lastRun.peer} — {lastRun.at}</small></p>}
     {answer && <div><h3>Peer response</h3><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{answer}</pre></div>}
   </section>;
