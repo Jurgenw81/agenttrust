@@ -80,7 +80,7 @@ export default function PeerExecution() {
       // The publisher's closed policy remains intact. This approval is scoped to
       // this fresh engine instance and one peer origin, not persisted globally.
       await engine.loadTop();
-      engine.runtimeAllowedPeers.add(base.href.replace(/\/$/, ""));
+      engine.runtimeAllowedPeers.add(base.origin);
       engine.onConsent = async () => "decline"; // No nested peer hops are approved.
       const session = await engine.resolveRemote(target.href, [], undefined, engine.top.manifest);
       add("pass", "Peer runtime compilation", "Official browser runtime loaded and compiled " + selected.name);
