@@ -6,7 +6,7 @@
     ]
   },
   "llm_config": {
-    "model_name": "alibaba/qwen3.8-flash"
+    "model_name": "gpt-4.1-mini"
   },
   "max_steps": 4,
   "tools": [
