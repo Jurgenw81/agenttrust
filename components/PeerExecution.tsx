@@ -68,13 +68,41 @@ export default function PeerExecution() {
         add("inconclusive", "Remote execution", "Discovery-only test; no agent invoked.");
         return;
       }
+      // Preflight the published network before asking the visitor to execute it.
+      // This is a disclosure of declared capabilities, not a sandbox security audit.
+      const graphResponse = await fetch(resolved.graphUrl, {
+        mode: "cors", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(10000)
+      });
+      if (!graphResponse.ok) throw new Error("Network definition HTTP " + graphResponse.status);
+      const graph: unknown = await graphResponse.json();
+      if (!graph || typeof graph !== "object" || Array.isArray(graph))
+        throw new Error("Published network definition must be an object.");
+      const published = graph as { tools?: unknown; max_steps?: unknown };
+      if (!Array.isArray(published.tools) || !published.tools.some((agent: unknown) =>
+        !!agent && typeof agent === "object" && "name" in agent && agent.name === selected.front_man))
+        throw new Error("Front agent not found in published network.");
+      const declaredActions = (manifest as { actions?: unknown }).actions;
+      const hasActions = !!declaredActions;
+      const declaredTools = published.tools.flatMap((agent: unknown) => {
+        if (!agent || typeof agent !== "object" || !("tools" in agent)) return [];
+        const tools = agent.tools;
+        return Array.isArray(tools) ? tools.filter((name): name is string => typeof name === "string") : [];
+      });
+      const toolNames = [...new Set(declaredTools)].slice(0, 20);
+      add("pass", "Published network preflight", "Network fetched; front agent " + selected.front_man + " found.");
+      add("inconclusive", "Declared capabilities", "Action bridge: " + (hasActions ? "declared" : "not declared") +
+        "; referenced tools: " + (toolNames.length ? toolNames.join(", ") : "none declared") +
+        ". Declarations are untrusted and do not establish isolation.");
       const target = resolved.target;
       // A fresh explicit decision is required for every execution; denial sends no inference request.
       const approved = window.confirm(
         "Run the remote agent network '" + selected.name + "' from " + base.origin +
         " in this browser?\n\nYour prompt will be sent to the configured AI inference provider. " +
         "Your API key is sent to the AgentTrust server-side relay and forwarded to OpenAI. " +
-        "Remote network instructions and tools will execute under runtime controls.\n\nContinue?"
+        "Remote network instructions and tools will execute under runtime controls.\n\n" +
+        "Published actions: " + (hasActions ? "YES" : "none declared") +
+        "; tool references: " + (toolNames.length ? toolNames.join(", ") : "none declared") +
+        ". This is not a security certification.\n\nContinue?"
       );
       if (!approved) {
         add("pass", "User consent", "Execution declined; no remote agent was invoked.");
