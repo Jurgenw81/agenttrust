@@ -32,6 +32,10 @@ export default function PeerExecution() {
   async function run(event?: FormEvent, discoveryOnly = false) {
     event?.preventDefault();
     if (busy) return;
+    if (!discoveryOnly && !key.trim()) {
+      setStages([{ status: "inconclusive", label: "OpenAI API key", evidence: "Enter your OpenAI API key under Advanced inference settings before requesting peer execution. Discovery-only tests do not need a key." }]);
+      return;
+    }
     setBusy(true); setStages([]); setAnswer(""); setLastRun(null); setTestedUrl(site.trim());
     try {
       const entered = new URL(site.trim());
@@ -89,7 +93,7 @@ export default function PeerExecution() {
       const engine = new Engine({
         originUrl: new URL("/", location.href).href,
         sandboxWorkerUrl: new URL("/runtime/sandbox-worker.js", location.href).href,
-        byokKey: key,
+        byokKey: key.trim(),
         routerOverride: router.trim() || new URL("/api/openai/v1", location.href).href.replace(/\/$/, ""),
         modelOverride: "gpt-4.1-mini"
       });
@@ -131,7 +135,7 @@ export default function PeerExecution() {
   }
   return <section className="card">
     <h2>Remote agent execution (experimental)</h2>
-    <p>Run a published peer agent in your browser using the official runtime. Each attempt requires explicit approval. The inference provider may charge for model usage.</p>
+    <p>Discovery needs no key. Remote execution requires an OpenAI API key entered below. The default router is the local AgentTrust OpenAI relay; model usage may incur charges.</p>
     <p><button type="button" className="secondary-button" disabled={busy} onClick={() => {
       setSite(testPeerManifest);
       setNetwork("agenttrust_echo_peer");
@@ -150,12 +154,12 @@ export default function PeerExecution() {
         <textarea maxLength={1000} required rows={3} value={message} onChange={event => setMessage(event.target.value)} />
       </label>
       <details className="peer-advanced">
-        <summary>Advanced inference settings (optional)</summary>
+        <summary>OpenAI API key (required for execution) / advanced settings</summary>
         <div className="peer-settings">
           <label className="field">Inference router URL
             <input type="url" placeholder="Default: AgentTrust OpenAI relay" value={router} onChange={event => setRouter(event.target.value)} />
           </label>
-          <label className="field">Inference API key
+          <label className="field">OpenAI API key (required for execution)
             <input type="password" autoComplete="off" placeholder="Your OpenAI API key (required for execution)" value={key} onChange={event => setKey(event.target.value)} />
           </label>
         </div>
