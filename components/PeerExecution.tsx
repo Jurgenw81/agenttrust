@@ -16,6 +16,7 @@ async function withDeadline<T>(work: Promise<T>, label: string, milliseconds: nu
 
 export default function PeerExecution() {
   const [site, setSite] = useState("");
+  const testPeerManifest = "https://raw.githubusercontent.com/Jurgenw81/agenttrust/main/peer-fixture/agent-manifest.json";
   const [network, setNetwork] = useState("");
   const [message, setMessage] = useState("Hello. Identify your network and explain what you can do in one sentence.");
   const [router, setRouter] = useState("");
