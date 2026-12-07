@@ -19,3 +19,15 @@ test("peer reports do not export model credentials or response text", () => {
   assert.doesNotMatch(block, /\bkey\s*[,}]/);
   assert.match(block, /responseAvailable:\s*Boolean\(answer\)/);
 });
+
+test("export includes execution metadata and status counts, but not secrets", () => {
+  const block = source.split("function exportReport()")[1].split('return <section')[0];
+  assert.match(block, /inferenceRouterHost:\s*lastRun\.routerHost/);
+  assert.match(block, /configuredModel:\s*lastRun\.model/);
+  assert.match(block, /passed:\s*stages\.filter/);
+  assert.match(block, /inconclusive:\s*stages\.filter/);
+  assert.doesNotMatch(block, /apiKey:|byokKey:|responseText:/);
+});
+test("consent accurately describes the server-side OpenAI key path", () => {
+  assert.match(source, /API key is sent to the AgentTrust server-side relay and forwarded to OpenAI/);
+});
