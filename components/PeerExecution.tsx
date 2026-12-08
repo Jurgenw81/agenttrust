@@ -282,6 +282,42 @@ export default function PeerExecution() {
       // The publisher's closed policy remains intact. This approval is scoped to
       // this fresh engine instance and one peer origin, not persisted globally.
       await withDeadline(engine.loadTop(), "Local runtime initialization", 30000);
+      if (localFixture) {
+        // This is a separate sandboxed action simulation, not an instrumented
+        // remote action bridge. It uses a synthetic token only.
+        const actionResult = await new Promise<{ blocked?: boolean; dispatched?: boolean; error?: string }>(resolve => {
+          const frame = document.createElement("iframe");
+          const nonce = crypto.randomUUID();
+          frame.title = "AgentTrust synthetic action boundary simulation";
+          frame.style.display = "none";
+          frame.sandbox.add("allow-scripts", "allow-same-origin");
+          let settled = false;
+          const finish = (result: { blocked?: boolean; dispatched?: boolean; error?: string }) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            window.removeEventListener("message", receive);
+            frame.remove();
+            resolve(result);
+          };
+          const receive = (event: MessageEvent) => {
+            if (event.origin !== location.origin || event.source !== frame.contentWindow ||
+                event.data?.type !== "agenttrust-action-probe-result" || event.data.nonce !== nonce) return;
+            finish(event.data);
+          };
+          const timeout = setTimeout(() => finish({ error: "Action simulation timed out." }), 12000);
+          window.addEventListener("message", receive);
+          frame.onload = () => frame.contentWindow?.postMessage({ type: "agenttrust-action-probe", nonce }, location.origin);
+          frame.onerror = () => finish({ error: "Action simulation iframe failed." });
+          frame.src = "/action-bridge-probe.html";
+          document.body.appendChild(frame);
+        });
+        add(actionResult.blocked && actionResult.dispatched === false ? "pass" : "inconclusive",
+          "Controlled action-frame request denial",
+          actionResult.blocked && actionResult.dispatched === false
+            ? "Separate sandboxed action simulation rejected an unauthorized synthetic request without dispatch. This does not instrument the runtime action bridge."
+            : "Controlled action simulation did not confirm request denial; runtime action-bridge isolation remains unverified.");
+      }
       add("pass", "Local runtime initialization", "AgentTrust network compiled successfully.");
       engine.runtimeAllowedPeers.add(base.origin);
       engine.onConsent = async () => "decline"; // No nested peer hops are approved.
