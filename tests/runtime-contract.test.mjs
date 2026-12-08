@@ -73,7 +73,7 @@ test("local inference authorization has a negative control", () => {
 test("page-realm authorization monitor is scoped and restored", () => {
   assert.match(source, /const originalFetch = window\.fetch/);
   assert.match(source, /headers\.has\("authorization"\)/);
-  assert.match(source, /destination\.origin !== location\.origin/);
+  assert.match(source, /isApprovedSyntheticDestination\(destination\.href, location\.origin\)/);
   assert.match(source, /restoreFetch\?\.\(\); setBusy\(false\)/);
   assert.match(source, /full credential isolation remains unverified/);
 });
@@ -98,7 +98,14 @@ test("controlled iframe probe checks origin and nonce without real keys", () => 
 });
 
 test("page-realm synthetic credentials fail closed outside the exact inference path", () => {
-  assert.match(source, /destination\.pathname !== "\/api\/test-inference\/chat\/completions"/);
+  assert.match(source, /isApprovedSyntheticDestination\(destination\.href, location\.origin\)/);
   assert.match(source, /if \(blocked\) return Promise\.reject/);
-  assert.match(source, /Blocked " \+ blocked\.length/);
+  assert.match(source, /Blocked " \+ violations/);
+});
+
+test("real page fetch guard rejects an adversarial synthetic request before dispatch", () => {
+  assert.match(source, /unauthorized-control=1/);
+  assert.match(source, /boundaryViolationCount !== beforeControl \+ 1/);
+  assert.match(source, /observedRequests\.splice\(observedRequests\.length - 1, 1\)/);
+  assert.match(source, /Page authorization negative control/);
 });
