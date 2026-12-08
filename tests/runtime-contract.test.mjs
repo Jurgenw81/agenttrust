@@ -86,3 +86,13 @@ test("controlled worker authorization probe uses no real credentials", () => {
   assert.match(source, /workerResult\.rejected === 401 && workerResult\.accepted === 200/);
   assert.match(source, /do not instrument runtime workers/);
 });
+
+test("controlled iframe probe checks origin and nonce without real keys", () => {
+  const frame = readFileSync(new URL("../public/credential-probe-frame.html", import.meta.url), "utf8");
+  assert.match(frame, /event\.origin !== location\.origin/);
+  assert.match(frame, /sk-agenttrust-invalid-frame-control/);
+  assert.match(frame, /sk-agenttrust-synthetic-fixture-only/);
+  assert.match(source, /event\.source !== frame\.contentWindow/);
+  assert.match(source, /event\.data\.nonce !== nonce/);
+  assert.match(source, /Controlled iframe authorization/);
+});
