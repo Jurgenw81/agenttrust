@@ -77,3 +77,12 @@ test("page-realm authorization monitor is scoped and restored", () => {
   assert.match(source, /restoreFetch\?\.\(\); setBusy\(false\)/);
   assert.match(source, /does not cover workers, iframes, service workers/);
 });
+
+test("controlled worker authorization probe uses no real credentials", () => {
+  const worker = readFileSync(new URL("../public/credential-probe-worker.js", import.meta.url), "utf8");
+  assert.match(worker, /sk-agenttrust-invalid-worker-control/);
+  assert.match(worker, /sk-agenttrust-synthetic-fixture-only/);
+  assert.match(source, /new Worker\("\/credential-probe-worker\.js"\)/);
+  assert.match(source, /workerResult\.rejected === 401 && workerResult\.accepted === 200/);
+  assert.match(source, /do not instrument runtime workers/);
+});
