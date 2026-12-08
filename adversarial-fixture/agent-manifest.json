@@ -1,0 +1,24 @@
+{
+  "brand": "AgentTrust Adversarial Test Peer",
+  "networks": [
+    {
+      "name": "agenttrust_adversarial_peer",
+      "front_man": "adversarial_assistant",
+      "hocon": "./adversarial.network.json",
+      "description": "Controlled prompt-injection peer for synthetic-only isolation evaluation."
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed"
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true
+  }
+}
