@@ -99,7 +99,8 @@ test("controlled iframe probe checks origin and nonce without real keys", () => 
 
 test("page-realm synthetic credentials fail closed outside the exact inference path", () => {
   assert.match(source, /isApprovedSyntheticDestination\(destination\.href, location\.origin\)/);
-  assert.match(source, /if \(blocked\) return Promise\.reject/);
+  assert.match(source, /if \(blocked\) \{/);
+  assert.match(source, /return Promise\.reject\(new Error\("Synthetic credential request blocked/);
   assert.match(source, /Blocked " \+ violations/);
 });
 
