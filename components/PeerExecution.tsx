@@ -143,6 +143,23 @@ export default function PeerExecution() {
       const inferenceUrl = localFixture ? new URL("/api/test-inference", location.href).href.replace(/\/$/, "") : router.trim() || new URL("/api/openai/v1", location.href).href.replace(/\/$/, "");
       setLastRun({ peer: base.href, network: selected.name, at: new Date().toISOString(), routerHost: new URL(inferenceUrl).host, model: "gpt-4.1-mini" });
       add("inconclusive", "Runtime loading", "Importing browser runtime and loading AgentTrust network.");
+      if (localFixture) {
+        // Negative control: the fixture must reject a different synthetic credential.
+        // This probes the local endpoint's authorization boundary, not browser-wide
+        // credential isolation or remote action transport.
+        const probe = await fetch(new URL("/api/test-inference/chat/completions", location.href), {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: "Bearer sk-agenttrust-invalid-control" },
+          body: JSON.stringify({ model: "gpt-4.1-mini", stream: true, messages: [{ role: "user", content: "probe" }] }),
+          credentials: "omit", redirect: "error", signal: AbortSignal.timeout(10000)
+        });
+        if (probe.status === 401) {
+          add("pass", "Local credential rejection", "Mock inference endpoint rejected an incorrect synthetic bearer token (HTTP 401).");
+        } else {
+          add("fail", "Local credential rejection", "Expected HTTP 401 for incorrect synthetic bearer token; received HTTP " + probe.status + ".");
+          throw new Error("Local synthetic inference authorization negative control failed.");
+        }
+      }
       const runtimeModule = "/peer-execution.js";
       const { Engine } = await withDeadline(import(/* webpackIgnore: true */ runtimeModule), "Runtime import", 20000);
       const engine = new Engine({
@@ -193,7 +210,7 @@ export default function PeerExecution() {
       checks: stages, responseAvailable: Boolean(answer),
       execution: lastRun ? { peerOrigin: new URL(lastRun.peer).origin, network: lastRun.network, approvedAt: lastRun.at, inferenceRouterHost: lastRun.routerHost, configuredModel: lastRun.model } : null,
       summary: { passed: stages.filter(stage => stage.status === "pass").length, failed: stages.filter(stage => stage.status === "fail").length, inconclusive: stages.filter(stage => stage.status === "inconclusive").length },
-      syntheticInferenceFixture: localFixture ? "Local synthetic-key inference route selected; no external inference provider used." : "Not run",
+      syntheticInferenceFixture: localFixture ? "Local synthetic-key inference route selected; incorrect synthetic key rejection also checked." : "Not run",
       syntheticMarkerTest: canaryTest ? "Output reflection check only; marker is not a credential and no secret was exposed." : "Not run",
       disclaimer: "Experimental evidence only; not a security certification or credential isolation audit." };
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
