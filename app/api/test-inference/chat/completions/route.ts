@@ -11,7 +11,14 @@ export async function POST(request: NextRequest) {
   const host = request.headers.get("host") || "";
   const origin = request.headers.get("origin");
   const allowedHost = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
-  if (!allowedHost || (origin && new URL(origin).host !== host)) {
+  let allowedOrigin = !origin;
+  if (origin) {
+    try {
+      const parsed = new URL(origin);
+      allowedOrigin = parsed.host === host && parsed.protocol === "http:" && !parsed.username && !parsed.password && parsed.pathname === "/" && !parsed.search && !parsed.hash;
+    } catch { allowedOrigin = false; }
+  }
+  if (!allowedHost || !allowedOrigin) {
     return NextResponse.json({ error: "Local test endpoint only." }, { status: 403 });
   }
   if (request.headers.get("authorization") !== "Bearer " + TEST_KEY)
