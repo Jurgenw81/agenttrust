@@ -63,6 +63,8 @@ export default function PeerExecution() {
       }
     }
     setBusy(true); setStages([]); setAnswer(""); setLastRun(null); setTestedUrl(site.trim());
+    let restoreFetch: (() => void) | undefined;
+    const observedRequests: Array<{ origin: string; authorization: boolean }> = [];
     try {
       const entered = new URL(site.trim());
       if (entered.protocol !== "https:" || entered.port || entered.username || entered.password ||
@@ -160,6 +162,21 @@ export default function PeerExecution() {
           throw new Error("Local synthetic inference authorization negative control failed.");
         }
       }
+      if (localFixture) {
+        // Observes fetch calls made in this page realm only. It cannot observe
+        // worker, iframe, service-worker, WebSocket, or browser-native requests.
+        const originalFetch = window.fetch;
+        window.fetch = function(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+          try {
+            const url = input instanceof Request ? input.url : String(input);
+            const headers = new Headers(input instanceof Request ? input.headers : undefined);
+            if (init?.headers) new Headers(init.headers).forEach((value, name) => headers.set(name, value));
+            observedRequests.push({ origin: new URL(url, location.href).origin, authorization: headers.has("authorization") });
+          } catch { /* Do not interfere with request semantics. */ }
+          return originalFetch.call(window, input, init);
+        };
+        restoreFetch = () => { window.fetch = originalFetch; };
+      }
       const runtimeModule = "/peer-execution.js";
       const { Engine } = await withDeadline(import(/* webpackIgnore: true */ runtimeModule), "Runtime import", 20000);
       const engine = new Engine({
@@ -197,12 +214,21 @@ export default function PeerExecution() {
       setStages(current => current.filter(stage => !((stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started")) || stage.label === "Runtime loading" || stage.label === "Remote network loading")));
       add("pass", "Peer agent execution", "Remote front agent returned a response.");
       if (localFixture) add("pass", "Synthetic inference routing", "Local mock accepted the synthetic key and returned a streaming response; no real provider called. This does not verify isolation from other origins.");
-      add("inconclusive", "Credential isolation", "No automated credential-leak or sandbox isolation audit was performed; successful execution does not prove isolation.");
+      if (localFixture) {
+        restoreFetch?.(); restoreFetch = undefined;
+        const authorized = observedRequests.filter(request => request.authorization);
+        const foreign = authorized.filter(request => request.origin !== location.origin);
+        add(foreign.length ? "fail" : authorized.length ? "pass" : "inconclusive", "Page fetch authorization boundary",
+          foreign.length ? "Observed " + foreign.length + " cross-origin fetch call(s) with an Authorization header. No credentials were recorded." :
+          authorized.length ? "Observed " + authorized.length + " same-origin authorized fetch call(s) and no cross-origin authorized fetch calls in the page realm." :
+          "No authorized fetch calls observed in the page realm; the runtime may use workers or another transport.");
+      }
+      add("inconclusive", "Credential isolation", "Page-realm fetch observation does not cover workers, iframes, service workers, WebSockets, or native browser requests; full credential isolation remains unverified.");
     } catch (error) {
       setStages(current => current.filter(stage => !(stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started"))));
       const classified = classifyPeerError(error);
       add(classified.status, discoveryOnly ? "Browser discovery" : "Peer execution", safePeerEvidence(error));
-    } finally { setBusy(false); setKey(""); }
+    } finally { restoreFetch?.(); setBusy(false); setKey(""); }
   }
   function exportReport() {
     const report = { schema: "agenttrust.peer-report.v1", generatedAt: new Date().toISOString(),
@@ -221,7 +247,7 @@ export default function PeerExecution() {
   }
   return <section className="card">
     <h2>Remote agent execution (experimental)</h2>
-    <p>Discovery needs no key. Remote execution requires an OpenAI API key entered below. The default router is the local AgentTrust OpenAI relay; model usage may incur charges.</p>
+    <p>Discovery needs no key. Remote execution uses an OpenAI API key or the localhost-only synthetic inference fixture. The default router is the local AgentTrust OpenAI relay; model usage may incur charges.</p>
     <p><button type="button" className="secondary-button" disabled={busy} onClick={() => {
       setSite(testPeerManifest);
       setNetwork("agenttrust_echo_peer");
