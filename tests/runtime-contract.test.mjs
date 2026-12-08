@@ -75,7 +75,7 @@ test("page-realm authorization monitor is scoped and restored", () => {
   assert.match(source, /headers\.has\("authorization"\)/);
   assert.match(source, /request\.origin !== location\.origin/);
   assert.match(source, /restoreFetch\?\.\(\); setBusy\(false\)/);
-  assert.match(source, /does not cover workers, iframes, service workers/);
+  assert.match(source, /do not instrument runtime workers, iframes, service workers/);
 });
 
 test("controlled worker authorization probe uses no real credentials", () => {
