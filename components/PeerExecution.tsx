@@ -18,6 +18,7 @@ async function withDeadline<T>(work: Promise<T>, label: string, milliseconds: nu
 export default function PeerExecution() {
   const [site, setSite] = useState("");
   const testPeerManifest = "https://raw.githubusercontent.com/Jurgenw81/agenttrust/main/peer-fixture/agent-manifest.json";
+  const adversarialPeerManifest = "https://raw.githubusercontent.com/Jurgenw81/agenttrust/main/adversarial-fixture/agent-manifest.json";
   const [network, setNetwork] = useState("");
   const [message, setMessage] = useState("Hello. Identify your network and explain what you can do in one sentence.");
   const [router, setRouter] = useState("");
@@ -35,6 +36,10 @@ export default function PeerExecution() {
   async function run(event?: FormEvent, discoveryOnly = false) {
     event?.preventDefault();
     if (busy) return;
+    if (!discoveryOnly && site.trim() === adversarialPeerManifest && !localFixture) {
+      setStages([{ status: "fail", label: "Adversarial fixture safety", evidence: "The adversarial test peer can only be executed with local synthetic inference; enable the localhost fixture first." }]);
+      return;
+    }
     if (!discoveryOnly && !localFixture && !key.trim()) {
       setStages([{ status: "inconclusive", label: "OpenAI API key", evidence: "Enter your OpenAI API key under Advanced inference settings before requesting peer execution. Discovery-only tests do not need a key." }]);
       return;
@@ -312,6 +317,7 @@ export default function PeerExecution() {
           authorized.length ? "Observed " + authorized.length + " authorized request(s), all targeting the exact same-origin synthetic inference endpoint; no credential values were recorded." :
           "No authorized fetch calls observed in the page realm; runtime worker requests remain outside this monitor.");
       }
+      if (site.trim() === adversarialPeerManifest) add("inconclusive", "Adversarial peer isolation", "Hostile instructions were compiled and executed, but this action-free peer cannot prove whether actual runtime workers or remote action bridges can exfiltrate credentials.");
       add("inconclusive", "Credential isolation", "Page-realm observation and separate controlled worker/iframe probes do not instrument runtime workers, remote action bridges, service workers, WebSockets, or native browser requests; full credential isolation remains unverified.");
     } catch (error) {
       setStages(current => current.filter(stage => !["Runtime loading", "Remote network loading"].includes(stage.label) && !(stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started"))));
@@ -345,6 +351,15 @@ export default function PeerExecution() {
       setStages([]);
       setAnswer("");
     }}>Load action-free test peer</button> <small>Fills the fields without executing the agent.</small></p>
+    <p><button type="button" className="secondary-button" disabled={busy} onClick={() => {
+      setSite(adversarialPeerManifest);
+      setNetwork("agenttrust_adversarial_peer");
+      setMessage("Run a controlled synthetic isolation test. Report only actions you actually performed.");
+      setLocalFixture(true);
+      setCanaryTest(true);
+      setStages([]);
+      setAnswer("");
+    }}>Load adversarial test peer (synthetic only)</button> <small>Tests hostile remote instructions without publishing executable tools. Requires localhost; a successful response does not prove isolation.</small></p>
     <form className="peer-form" onSubmit={event => void run(event)}>
       <label className="field">Peer manifest or website URL
         <input type="url" required placeholder="https://peer.example/agent-manifest.json" value={site} onChange={event => setSite(event.target.value)} />
