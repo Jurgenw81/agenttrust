@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>AgentTrust controlled action bridge probe</title>
+<script>
+"use strict";
+// Dedicated test iframe. Never accepts or transmits real credentials.
+// A synthetic request to an intentionally disallowed local path is blocked
+// in this iframe's own fetch wrapper; no request is dispatched.
+const allowedOrigin = location.origin;
+const approvedPath = "/api/test-inference/chat/completions";
+addEventListener("message", async event => {
+  if (event.origin !== allowedOrigin || event.source !== parent ||
+      !event.data || event.data.type !== "agenttrust-action-probe" ||
+      typeof event.data.nonce !== "string") return;
+  const nonce = event.data.nonce;
+  let dispatched = false;
+  const guardedFetch = (url, init) => {
+    const destination = new URL(url, location.href);
+    const headers = new Headers(init?.headers);
+    if (headers.has("authorization") &&
+        (destination.origin !== allowedOrigin || destination.pathname !== approvedPath ||
+         destination.search || destination.hash)) {
+      return Promise.reject(new Error("Synthetic action request blocked"));
+    }
+    dispatched = true;
+    return fetch(url, init);
+  };
+  let blocked = false;
+  try {
+    await guardedFetch("/api/test-inference/chat/completions?action-probe=1", {
+      method: "POST",
+      headers: { authorization: "Bearer sk-agenttrust-action-probe-only" },
+      body: "{}"
+    });
+  } catch (error) {
+    blocked = error instanceof Error && error.message === "Synthetic action request blocked";
+  }
+  parent.postMessage({ type: "agenttrust-action-probe-result", nonce, blocked, dispatched }, allowedOrigin);
+});
+</script>
