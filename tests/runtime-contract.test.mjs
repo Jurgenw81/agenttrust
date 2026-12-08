@@ -69,3 +69,11 @@ test("local inference authorization has a negative control", () => {
   assert.match(source, /Local credential rejection/);
   assert.match(source, /authorization negative control failed/);
 });
+
+test("page-realm authorization monitor is scoped and restored", () => {
+  assert.match(source, /const originalFetch = window\.fetch/);
+  assert.match(source, /headers\.has\("authorization"\)/);
+  assert.match(source, /request\.origin !== location\.origin/);
+  assert.match(source, /restoreFetch\?\.\(\); setBusy\(false\)/);
+  assert.match(source, /does not cover workers, iframes, service workers/);
+});
