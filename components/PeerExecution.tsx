@@ -197,6 +197,40 @@ export default function PeerExecution() {
           add("inconclusive", "Controlled worker authorization", "Worker probe did not complete both expected authorization checks; no runtime-worker isolation conclusion can be drawn.");
         }
       }
+      if (localFixture) {
+        const frameResult = await new Promise<{ rejected?: number; accepted?: number; endpointOrigin?: string; error?: string }>((resolve) => {
+          const frame = document.createElement("iframe");
+          const nonce = crypto.randomUUID();
+          frame.title = "AgentTrust controlled authorization probe";
+          frame.style.display = "none";
+          frame.sandbox.add("allow-scripts", "allow-same-origin");
+          let settled = false;
+          const finish = (result: { rejected?: number; accepted?: number; endpointOrigin?: string; error?: string }) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            window.removeEventListener("message", receive);
+            frame.remove();
+            resolve(result);
+          };
+          const receive = (event: MessageEvent) => {
+            if (event.source !== frame.contentWindow || event.origin !== location.origin ||
+                event.data?.type !== "agenttrust-frame-probe-result" || event.data.nonce !== nonce) return;
+            finish(event.data);
+          };
+          const timeout = setTimeout(() => finish({ error: "Iframe probe timed out." }), 12000);
+          window.addEventListener("message", receive);
+          frame.onload = () => frame.contentWindow?.postMessage({ type: "agenttrust-frame-probe", nonce }, location.origin);
+          frame.onerror = () => finish({ error: "Iframe probe failed to load." });
+          frame.src = "/credential-probe-frame.html";
+          document.body.appendChild(frame);
+        });
+        if (frameResult.rejected === 401 && frameResult.accepted === 200 && frameResult.endpointOrigin === location.origin) {
+          add("pass", "Controlled iframe authorization", "Independent same-origin iframe received HTTP 401 for an invalid synthetic token and HTTP 200 for the valid fixture token.");
+        } else {
+          add("inconclusive", "Controlled iframe authorization", "Iframe probe did not complete both expected authorization checks; remote action-bridge isolation remains unverified.");
+        }
+      }
       const runtimeModule = "/peer-execution.js";
       const { Engine } = await withDeadline(import(/* webpackIgnore: true */ runtimeModule), "Runtime import", 20000);
       const engine = new Engine({
@@ -243,7 +277,7 @@ export default function PeerExecution() {
           authorized.length ? "Observed " + authorized.length + " same-origin authorized fetch call(s) and no cross-origin authorized fetch calls in the page realm." :
           "No authorized fetch calls observed in the page realm; the runtime may use workers or another transport.");
       }
-      add("inconclusive", "Credential isolation", "Page-realm fetch observation and a separate controlled worker probe do not instrument runtime workers, iframes, service workers, WebSockets, or native browser requests; full credential isolation remains unverified.");
+      add("inconclusive", "Credential isolation", "Page-realm observation and separate controlled worker/iframe probes do not instrument runtime workers, remote action bridges, service workers, WebSockets, or native browser requests; full credential isolation remains unverified.");
     } catch (error) {
       setStages(current => current.filter(stage => !(stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started"))));
       const classified = classifyPeerError(error);
