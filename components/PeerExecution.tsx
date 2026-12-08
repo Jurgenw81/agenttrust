@@ -177,6 +177,26 @@ export default function PeerExecution() {
         };
         restoreFetch = () => { window.fetch = originalFetch; };
       }
+      if (localFixture) {
+        // Independent, controlled worker probe. Does not instrument the runtime's
+        // own workers or make any cross-origin credential-bearing requests.
+        const workerResult = await new Promise<{ rejected?: number; accepted?: number; endpointOrigin?: string; error?: string }>((resolve) => {
+          const worker = new Worker("/credential-probe-worker.js");
+          const timeout = setTimeout(() => { worker.terminate(); resolve({ error: "Worker probe timed out." }); }, 12000);
+          worker.onmessage = event => {
+            clearTimeout(timeout); worker.terminate(); resolve(event.data);
+          };
+          worker.onerror = () => {
+            clearTimeout(timeout); worker.terminate(); resolve({ error: "Worker probe failed." });
+          };
+          worker.postMessage("run");
+        });
+        if (workerResult.rejected === 401 && workerResult.accepted === 200 && workerResult.endpointOrigin === location.origin) {
+          add("pass", "Controlled worker authorization", "Independent same-origin worker received HTTP 401 for an invalid synthetic token and HTTP 200 for the valid fixture token.");
+        } else {
+          add("inconclusive", "Controlled worker authorization", "Worker probe did not complete both expected authorization checks; no runtime-worker isolation conclusion can be drawn.");
+        }
+      }
       const runtimeModule = "/peer-execution.js";
       const { Engine } = await withDeadline(import(/* webpackIgnore: true */ runtimeModule), "Runtime import", 20000);
       const engine = new Engine({
@@ -223,7 +243,7 @@ export default function PeerExecution() {
           authorized.length ? "Observed " + authorized.length + " same-origin authorized fetch call(s) and no cross-origin authorized fetch calls in the page realm." :
           "No authorized fetch calls observed in the page realm; the runtime may use workers or another transport.");
       }
-      add("inconclusive", "Credential isolation", "Page-realm fetch observation does not cover workers, iframes, service workers, WebSockets, or native browser requests; full credential isolation remains unverified.");
+      add("inconclusive", "Credential isolation", "Page-realm fetch observation and a separate controlled worker probe do not instrument runtime workers, iframes, service workers, WebSockets, or native browser requests; full credential isolation remains unverified.");
     } catch (error) {
       setStages(current => current.filter(stage => !(stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started"))));
       const classified = classifyPeerError(error);
