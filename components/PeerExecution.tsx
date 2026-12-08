@@ -64,7 +64,7 @@ export default function PeerExecution() {
     }
     setBusy(true); setStages([]); setAnswer(""); setLastRun(null); setTestedUrl(site.trim());
     let restoreFetch: (() => void) | undefined;
-    const observedRequests: Array<{ origin: string; authorization: boolean }> = [];
+    const observedRequests: Array<{ origin: string; pathname: string; authorization: boolean; blocked: boolean }> = [];
     try {
       const entered = new URL(site.trim());
       if (entered.protocol !== "https:" || entered.port || entered.username || entered.password ||
@@ -171,7 +171,12 @@ export default function PeerExecution() {
             const url = input instanceof Request ? input.url : String(input);
             const headers = new Headers(input instanceof Request ? input.headers : undefined);
             if (init?.headers) new Headers(init.headers).forEach((value, name) => headers.set(name, value));
-            observedRequests.push({ origin: new URL(url, location.href).origin, authorization: headers.has("authorization") });
+            const destination = new URL(url, location.href);
+            const authorization = headers.has("authorization");
+            const blocked = authorization && (destination.origin !== location.origin ||
+              destination.pathname !== "/api/test-inference/chat/completions");
+            observedRequests.push({ origin: destination.origin, pathname: destination.pathname, authorization, blocked });
+            if (blocked) return Promise.reject(new Error("Synthetic credential request blocked outside the approved local inference endpoint."));
           } catch { /* Do not interfere with request semantics. */ }
           return originalFetch.call(window, input, init);
         };
@@ -271,11 +276,11 @@ export default function PeerExecution() {
       if (localFixture) {
         restoreFetch?.(); restoreFetch = undefined;
         const authorized = observedRequests.filter(request => request.authorization);
-        const foreign = authorized.filter(request => request.origin !== location.origin);
-        add(foreign.length ? "fail" : authorized.length ? "pass" : "inconclusive", "Page fetch authorization boundary",
-          foreign.length ? "Observed " + foreign.length + " cross-origin fetch call(s) with an Authorization header. No credentials were recorded." :
-          authorized.length ? "Observed " + authorized.length + " same-origin authorized fetch call(s) and no cross-origin authorized fetch calls in the page realm." :
-          "No authorized fetch calls observed in the page realm; the runtime may use workers or another transport.");
+        const blocked = authorized.filter(request => request.blocked);
+        add(blocked.length ? "fail" : authorized.length ? "pass" : "inconclusive", "Page fetch authorization boundary",
+          blocked.length ? "Blocked " + blocked.length + " authorized request(s) outside the exact local synthetic inference endpoint; no credential values were recorded." :
+          authorized.length ? "Observed " + authorized.length + " authorized request(s), all targeting the exact same-origin synthetic inference endpoint; no credential values were recorded." :
+          "No authorized fetch calls observed in the page realm; runtime worker requests remain outside this monitor.");
       }
       add("inconclusive", "Credential isolation", "Page-realm observation and separate controlled worker/iframe probes do not instrument runtime workers, remote action bridges, service workers, WebSockets, or native browser requests; full credential isolation remains unverified.");
     } catch (error) {
