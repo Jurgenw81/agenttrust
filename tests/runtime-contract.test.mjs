@@ -73,7 +73,7 @@ test("local inference authorization has a negative control", () => {
 test("page-realm authorization monitor is scoped and restored", () => {
   assert.match(source, /const originalFetch = window\.fetch/);
   assert.match(source, /headers\.has\("authorization"\)/);
-  assert.match(source, /request\.origin !== location\.origin/);
+  assert.match(source, /destination\.origin !== location\.origin/);
   assert.match(source, /restoreFetch\?\.\(\); setBusy\(false\)/);
   assert.match(source, /full credential isolation remains unverified/);
 });
@@ -95,4 +95,10 @@ test("controlled iframe probe checks origin and nonce without real keys", () => 
   assert.match(source, /event\.source !== frame\.contentWindow/);
   assert.match(source, /event\.data\.nonce !== nonce/);
   assert.match(source, /Controlled iframe authorization/);
+});
+
+test("page-realm synthetic credentials fail closed outside the exact inference path", () => {
+  assert.match(source, /destination\.pathname !== "\/api\/test-inference\/chat\/completions"/);
+  assert.match(source, /if \(blocked\) return Promise\.reject/);
+  assert.match(source, /Blocked " \+ blocked\.length/);
 });
