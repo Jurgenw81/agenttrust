@@ -62,3 +62,10 @@ test("real BYOK credentials cannot be routed to an arbitrary external endpoint",
   assert.match(source, /Only the same-origin \/api\/openai\/v1 relay is permitted/);
   assert.match(source, /!discoveryOnly && localFixture && !loopback/);
 });
+
+test("local inference authorization has a negative control", () => {
+  assert.match(source, /sk-agenttrust-invalid-control/);
+  assert.match(source, /probe\.status === 401/);
+  assert.match(source, /Local credential rejection/);
+  assert.match(source, /authorization negative control failed/);
+});
