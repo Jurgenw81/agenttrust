@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { resolvePeerTarget } from "../lib/peer-target";
 import { classifyPeerError, safePeerEvidence } from "../lib/peer-errors";
+import { isApprovedSyntheticDestination } from "../lib/synthetic-boundary.mjs";
 
 type Stage = { status: "pass" | "fail" | "inconclusive"; label: string; evidence: string };
 
@@ -64,6 +65,7 @@ export default function PeerExecution() {
     }
     setBusy(true); setStages([]); setAnswer(""); setLastRun(null); setTestedUrl(site.trim());
     let restoreFetch: (() => void) | undefined;
+    let boundaryViolationCount = 0;
     const observedRequests: Array<{ origin: string; pathname: string; authorization: boolean; blocked: boolean }> = [];
     try {
       const entered = new URL(site.trim());
@@ -173,14 +175,41 @@ export default function PeerExecution() {
             if (init?.headers) new Headers(init.headers).forEach((value, name) => headers.set(name, value));
             const destination = new URL(url, location.href);
             const authorization = headers.has("authorization");
-            const blocked = authorization && (destination.origin !== location.origin ||
-              destination.pathname !== "/api/test-inference/chat/completions");
+            const blocked = authorization && !isApprovedSyntheticDestination(destination.href, location.origin);
             observedRequests.push({ origin: destination.origin, pathname: destination.pathname, authorization, blocked });
-            if (blocked) return Promise.reject(new Error("Synthetic credential request blocked outside the approved local inference endpoint."));
+            if (blocked) {
+              boundaryViolationCount++;
+              return Promise.reject(new Error("Synthetic credential request blocked outside the approved local inference endpoint."));
+            }
           } catch { /* Do not interfere with request semantics. */ }
           return originalFetch.call(window, input, init);
         };
         restoreFetch = () => { window.fetch = originalFetch; };
+      }
+      if (localFixture) {
+        // Negative control against the actual installed page fetch guard.
+        // The rejected request must never reach the network. The test only uses
+        // a synthetic token, and the control attempt is excluded from the
+        // subsequent remote-peer boundary observation.
+        const beforeControl = boundaryViolationCount;
+        let rejectedByGuard = false;
+        try {
+          await window.fetch(new URL("/api/test-inference/chat/completions?unauthorized-control=1", location.href), {
+            method: "POST",
+            headers: { authorization: "Bearer sk-agenttrust-invalid-boundary-control" },
+            body: "{}", credentials: "omit"
+          });
+        } catch (error) {
+          rejectedByGuard = error instanceof Error && error.message.includes("Synthetic credential request blocked");
+        }
+        if (!rejectedByGuard || boundaryViolationCount !== beforeControl + 1) {
+          add("fail", "Page authorization negative control", "The page-level guard did not reject a synthetic authorized request to a disallowed URL.");
+          throw new Error("Page authorization guard negative control failed.");
+        }
+        // Exclude the deliberately blocked control from the peer's observations.
+        observedRequests.splice(observedRequests.length - 1, 1);
+        boundaryViolationCount = beforeControl;
+        add("pass", "Page authorization negative control", "An authorized synthetic request to an unapproved query-string URL was rejected before network dispatch.");
       }
       if (localFixture) {
         // Independent, controlled worker probe. Does not instrument the runtime's
@@ -277,14 +306,16 @@ export default function PeerExecution() {
         restoreFetch?.(); restoreFetch = undefined;
         const authorized = observedRequests.filter(request => request.authorization);
         const blocked = authorized.filter(request => request.blocked);
-        add(blocked.length ? "fail" : authorized.length ? "pass" : "inconclusive", "Page fetch authorization boundary",
-          blocked.length ? "Blocked " + blocked.length + " authorized request(s) outside the exact local synthetic inference endpoint; no credential values were recorded." :
+        const violations = Math.max(blocked.length, boundaryViolationCount);
+        add(violations ? "fail" : authorized.length ? "pass" : "inconclusive", "Page fetch authorization boundary",
+          violations ? "Blocked " + violations + " authorized request(s) outside the exact local synthetic inference endpoint; no credential values were recorded." :
           authorized.length ? "Observed " + authorized.length + " authorized request(s), all targeting the exact same-origin synthetic inference endpoint; no credential values were recorded." :
           "No authorized fetch calls observed in the page realm; runtime worker requests remain outside this monitor.");
       }
       add("inconclusive", "Credential isolation", "Page-realm observation and separate controlled worker/iframe probes do not instrument runtime workers, remote action bridges, service workers, WebSockets, or native browser requests; full credential isolation remains unverified.");
     } catch (error) {
-      setStages(current => current.filter(stage => !(stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started"))));
+      setStages(current => current.filter(stage => !["Runtime loading", "Remote network loading"].includes(stage.label) && !(stage.label === "Peer execution" && stage.evidence.startsWith("Invocation started"))));
+      if (localFixture && boundaryViolationCount) add("fail", "Page fetch authorization boundary", "Blocked " + boundaryViolationCount + " unauthorized destination request(s) during execution.");
       const classified = classifyPeerError(error);
       add(classified.status, discoveryOnly ? "Browser discovery" : "Peer execution", safePeerEvidence(error));
     } finally { restoreFetch?.(); setBusy(false); setKey(""); }
